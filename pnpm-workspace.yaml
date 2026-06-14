@@ -3,4 +3,8 @@ packages:
   - packages/adapters/*
   - apps/*
 allowBuilds:
+  # dockerode's optional SSH-transport native deps — not needed for local Docker over the socket.
+  cpu-features: false
   esbuild: true
+  protobufjs: false
+  ssh2: false

@@ -16,6 +16,10 @@
     "clean": "tsc -b --clean"
   },
   "dependencies": {
-    "@bonfire/core": "workspace:*"
+    "@bonfire/core": "workspace:*",
+    "dockerode": "^4.0.0"
+  },
+  "devDependencies": {
+    "@types/dockerode": "^3.3.0"
   }
 }
