@@ -6,12 +6,16 @@ shuts off by itself when there is no one for N minutes — all local, no cloud o
 ## Implementation order (SDD: spec → test → code)
 
 ### 1. `core` (domain)
-- [ ] Types: `SessionState`, `SessionEvent`, `SessionCommand`, `SessionConfig`,
-      `DomainNotification`, `IdleDecision` (per `docs/03-domain-spec.md`)
-- [ ] `evaluateActivity` (pure) + tests for the 5-row table → **100%**
-- [ ] `reduce` (pure, total) + tests for the transition table → **100%**
+- [x] Types: `SessionState`, `SessionEvent`, `SessionCommand`, `SessionConfig`,
+      `DomainNotification`, `IdleDecision` (per `docs/03-domain-spec.md`) — in `src/domain/`
+- [x] `evaluateActivity` (pure) + tests for the 5-row table → **100%**
+- [x] `reduce` (pure, total) + tests for the transition table (incl. totality & purity invariants) → **100%**
 - [ ] Interfaces for the 3 ports
 - [ ] Use-cases that interpret commands (orchestration) + tests with fakes → **100%**
+
+> Coverage gate still to wire: `@vitest/coverage-v8` + a 100% threshold for `core`. The domain
+> code is ready for it — the only unreachable defensive lines (`assertNever` + its `default`) are
+> already marked with `/* v8 ignore */`.
 
 ### 2. `test-support`
 - [ ] `FakeCompute`, `FakeGameServer`, `FakeComms`
