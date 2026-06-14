@@ -16,6 +16,7 @@
     "clean": "tsc -b --clean"
   },
   "dependencies": {
-    "@bonfire/core": "workspace:*"
+    "@bonfire/core": "workspace:*",
+    "vitest": "^3.0.0"
   }
 }

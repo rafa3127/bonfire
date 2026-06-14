@@ -70,6 +70,9 @@ importers:
       '@bonfire/core':
         specifier: workspace:*
         version: link:../core
+      vitest:
+        specifier: ^3.0.0
+        version: 3.2.6(@types/node@24.13.2)
 
 packages:
 

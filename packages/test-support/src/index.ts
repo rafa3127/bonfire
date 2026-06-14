@@ -1,4 +1,8 @@
-// @bonfire/test-support — Shared fakes + contract tests.
-// Milestone 0 skeleton. In Milestone 1: FakeCompute/FakeGameServer/FakeComms and the suites of
-// contract tests that EVERY implementation (fake and real) of each port must pass.
+// @bonfire/test-support — shared fakes + reusable port contract tests. The contracts import vitest,
+// so this package is only ever consumed from a test context (unit here, integration in adapters).
+
 export const TEST_SUPPORT_PACKAGE = '@bonfire/test-support' as const;
+
+export { FakeCompute, FakeGameServer, FakeComms } from './fakes/index.js';
+export type { FakeComputeOptions } from './fakes/index.js';
+export { computeContract, gameContract, commsContract } from './contracts/index.js';
