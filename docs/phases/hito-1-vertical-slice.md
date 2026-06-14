@@ -28,39 +28,42 @@ shuts off by itself when there is no one for N minutes — all local, no cloud o
 ### 3. Adapters
 - [x] `comms-console` (`ConsoleComms`) + unit **100%** (injectable `log`/`lines` collaborators;
       pino+stdin defaults marked `/* v8 ignore */`; passes `commsContract` as a unit test)
-- [ ] `compute-docker` (`DockerCompute` with dockerode): provision/start/stop/inspect→state.
-      State-mapping logic **unit 100%**; the real I/O with Docker → **integration**
-- [ ] `game-palworld` (`PalworldServer`): `getActivePlayers` (REST/RCON), `saveAndShutdown`,
-      `status`. Parsing/mapping **unit 100%**; real RCON/REST → **integration**
+- [x] `compute-docker` (`DockerCompute` with dockerode): provision/start/stop/inspect→state.
+      State-mapping logic **unit 100%**; real Docker I/O verified by integration (`computeContract` vs a live container)
+- [x] `game-palworld` (`PalworldServer`): Palworld REST API (`status`/`getActivePlayers`/`saveAndShutdown`).
+      Parsing **unit 100%** + injectable HTTP client; live REST verified by an env-gated integration test (RCON noted as an alternative transport, not used)
 
 ### 4. `apps/palworld-local`
-- [ ] Env parsing with zod (`--env-file`), instantiate real adapters, wiring of use-cases
-- [ ] commander CLI: `kindle`, `rest`, `status`, `who`, `watch`
-- [ ] `watch` loop: poll `getActivePlayers` → `PlayersObserved`/`Tick` → `reduce` → execute commands
-- [ ] Coverage: as much as reasonable (env parsing, wiring, loop)
+- [x] Env parsing with zod (loaded via Node's native `--env-file`), instantiate real adapters, wiring
+- [x] commander CLI: `kindle` and `watch` subcommands; `rest`/`status`/`who` are consumed as console
+      input within a running session (standalone one-shot subcommands would need IPC/state persistence — out of slice)
+- [x] `watch` loop (`WatchEngine` + `runWatch`): poll `status`/`getActivePlayers` →
+      `PlayersObserved`/`Tick` → `reduce` → `executeCommands`; the clock is injected (deterministic, unit-tested)
+- [x] Coverage: `config`, `run-watch`, `WatchEngine` unit-tested; `main.ts` is thin composition glue
 
 ### 5. Palworld container
-- [ ] `infra/palworld/docker-compose.yml` and/or spec for dockerode:
+- [x] `infra/palworld/docker-compose.yml` (reference) + the app provisions the same shape via dockerode:
       image `thijsvanloef/palworld-server-docker`, `platform: linux/amd64`
       - Ports: `8211/udp`, `25575/tcp` (RCON), `8212/tcp` (REST)
       - Env: `RCON_ENABLED`, `RCON_PORT`, `REST_API_ENABLED`, `REST_API_PORT`, `ADMIN_PASSWORD`,
         `SERVER_NAME`, `PLAYERS`, `COMMUNITY=false`
       - Saves in a **named Docker volume** at `/palworld` (not a bind-mount)
-- [ ] ⚠️ Confirm the exact env var names and REST endpoints against the image's current docs
+      - `ADMIN_PASSWORD` is read from a gitignored `.env` (Compose interpolation), never hardcoded
+- [x] ⚠️ Confirmed env var names + REST endpoints against the official docs — `PalworldServer` matches the live API
 
 ## End-to-end verification
 
 **Unit (no Docker):** `reduce`, `evaluateActivity`, use-cases with fakes → prove auto-rest
 without a container.
 
-**Integration (with Docker):**
-1. `pnpm install && pnpm -r build` (green)
-2. `pnpm --filter palworld-local dev kindle palworld` → container `LIT`; connect the Palworld
-   client to `localhost:8211`
-3. `... status` / `... who` → players via RCON/REST
-4. `... watch` with a short `emberGrace` (e.g. 2 min) and no one connected → observe
-   `LIT→EMBERS→DOUSING→DARK` and the container stopped by itself; verify the save is intact
-5. Manual `... rest` → clean `SaveAndShutdown` + `PowerOff`
+**Integration (with Docker) — ✅ verified 2026-06-14:**
+1. `pnpm install && pnpm build` (green)
+2. `node --env-file=apps/palworld-local/.env apps/palworld-local/dist/main.js kindle palworld`
+   → provisions + powers the container; connect the Palworld client to `localhost:8211`
+3. With a short `EMBER_GRACE_MS` (e.g. 3 min): connect, play, disconnect → observed
+   `LIT → EMBERS → DOUSING → DARK` and the container stopping by itself (auto-rest)
+4. Reignite: reconnect within the grace window → `EMBERS → LIT` without shutting down
+5. Adapter contract against a live server: `BONFIRE_ADMIN_PASSWORD=… pnpm test:integration`
 
 ## Risks (in order)
 
@@ -74,5 +77,7 @@ without a container.
 ## Exit criterion (DoD)
 
 - Unit tests green with the Milestone's coverage targets (100% in `core` and mockable code).
+  → 105 unit + contract tests green. **Pending:** wire `@vitest/coverage-v8` + a 100% threshold to
+  *enforce* it (code is ready; the only unreachable lines carry `/* v8 ignore */`).
 - Integration: the full `kindle → play → idle → auto-rest` cycle observed against real Palworld
-  in local Docker, with the save intact.
+  in local Docker, with the save intact. → **✅ met (verified manually on 2026-06-14).**

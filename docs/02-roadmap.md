@@ -2,8 +2,8 @@
 
 | Milestone | Goal | Cloud | Status |
 |------|----------|------|--------|
-| **0** | Monorepo scaffolding + SDD docs | No | In progress |
-| **1** | **Local vertical slice**: `core` + 3 real adapters + CLI + auto-rest against Palworld in local Docker | No | Pending |
+| **0** | Monorepo scaffolding + SDD docs | No | ✅ Done |
+| **1** | **Local vertical slice**: `core` + 3 real adapters + CLI + auto-rest against Palworld in local Docker | No | ✅ Done (auto-rest verified E2E; coverage gate pending) |
 | 2 | Harden the domain: timeouts, escalation to forced power-off, failure handling | No | Pending |
 | 3 | `compute-gce` (GCE VM start/stop) + control plane on Cloud Run | GCP | Pending |
 | 4 | `comms-discord` (slash commands kindle/rest/status) | — | Pending |
