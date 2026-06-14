@@ -10,19 +10,24 @@ shuts off by itself when there is no one for N minutes — all local, no cloud o
       `DomainNotification`, `IdleDecision` (per `docs/03-domain-spec.md`) — in `src/domain/`
 - [x] `evaluateActivity` (pure) + tests for the 5-row table → **100%**
 - [x] `reduce` (pure, total) + tests for the transition table (incl. totality & purity invariants) → **100%**
-- [ ] Interfaces for the 3 ports
-- [ ] Use-cases that interpret commands (orchestration) + tests with fakes → **100%**
+- [x] Interfaces for the 3 ports — `ComputePort`/`GameServerPort`/`CommunicationPort` (+ supporting
+      types `ComputeSpec`/`ComputeHandle`/`PortMapping`/`VolumeMount`) in `src/ports/`
+- [x] Use-cases that interpret commands (orchestration) + tests with fakes → **100%** —
+      `executeCommands` (see ADR 0004), tested with inline doubles in `core`; the shared fakes live
+      in `test-support`
 
 > Coverage gate still to wire: `@vitest/coverage-v8` + a 100% threshold for `core`. The domain
 > code is ready for it — the only unreachable defensive lines (`assertNever` + its `default`) are
 > already marked with `/* v8 ignore */`.
 
 ### 2. `test-support`
-- [ ] `FakeCompute`, `FakeGameServer`, `FakeComms`
-- [ ] **Contract tests** per port (battery that the fake *and* the real adapter must pass)
+- [x] `FakeCompute`, `FakeGameServer`, `FakeComms`
+- [x] **Contract tests** per port (`computeContract`/`gameContract`/`commsContract` — run against the
+      fakes as unit; reusable by adapters in `*.integration.test.ts`)
 
 ### 3. Adapters
-- [ ] `comms-console` (`ConsoleComms`) + unit **100%**
+- [x] `comms-console` (`ConsoleComms`) + unit **100%** (injectable `log`/`lines` collaborators;
+      pino+stdin defaults marked `/* v8 ignore */`; passes `commsContract` as a unit test)
 - [ ] `compute-docker` (`DockerCompute` with dockerode): provision/start/stop/inspect→state.
       State-mapping logic **unit 100%**; the real I/O with Docker → **integration**
 - [ ] `game-palworld` (`PalworldServer`): `getActivePlayers` (REST/RCON), `saveAndShutdown`,

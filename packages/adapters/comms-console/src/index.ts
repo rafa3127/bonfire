@@ -1,3 +1,8 @@
-// @bonfire/comms-console — ConsoleComms implements CommunicationPort (stdout/pino).
-// Milestone 0 skeleton. In Milestone 1: kindle/rest/status intents and notifications to stdout.
+// @bonfire/comms-console — ConsoleComms implements CommunicationPort (pino + stdin).
+
 export const COMMS_CONSOLE_PACKAGE = '@bonfire/comms-console' as const;
+
+export { ConsoleComms } from './console-comms.js';
+export type { ConsoleCommsOptions } from './console-comms.js';
+export { formatNotification } from './format.js';
+export { parseInboundCommand } from './parse.js';
