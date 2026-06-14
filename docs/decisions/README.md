@@ -1,0 +1,14 @@
+# Architecture Decision Records (ADRs)
+
+Non-trivial architecture decisions are recorded here, one file per decision, numbered in order.
+Each ADR captures the **context**, the **decision**, the **alternatives considered**, and the
+**consequences** — the *why*, not just the *what*.
+
+When a decision is superseded, add a new ADR and set the old one's `status` to `superseded`
+(link to the replacement). Do not rewrite history.
+
+| # | Decision | Status |
+|---|----------|--------|
+| [0001](0001-naming-and-domain-language.md) | Naming and domain language (Bonfire, `kindle`/`rest`, states) | accepted |
+| [0002](0002-hexagonal-architecture.md) | Hexagonal architecture (functional core, imperative shell) | accepted |
+| [0003](0003-tech-stack.md) | Tech stack | accepted |

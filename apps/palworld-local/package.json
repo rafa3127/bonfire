@@ -1,0 +1,20 @@
+{
+  "name": "palworld-local",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "bonfire": "./dist/main.js"
+  },
+  "scripts": {
+    "build": "tsc -b",
+    "clean": "tsc -b --clean"
+  },
+  "dependencies": {
+    "@bonfire/core": "workspace:*",
+    "@bonfire/compute-docker": "workspace:*",
+    "@bonfire/game-palworld": "workspace:*",
+    "@bonfire/comms-console": "workspace:*",
+    "@bonfire/test-support": "workspace:*"
+  }
+}

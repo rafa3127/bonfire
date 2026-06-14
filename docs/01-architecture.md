@@ -1,0 +1,111 @@
+# 01 — Architecture
+
+Hexagonal architecture (ports & adapters) with **functional core, imperative shell**.
+
+## Layers and dependency
+
+```
+apps/*        thin composition roots (wiring + CLI + time loop)
+   │ depends on
+   ▼
+adapters/*    one package per adapter (heavy deps isolated)
+   │ depends on
+   ▼
+core          domain + ports · ZERO external deps · NO timers
+```
+
+**Rule:** the dependency is unidirectional `apps → adapters → core`. Never the other way around. A lint
+rule (`no-restricted-imports`) forbids imports of adapters/`node:*` with I/O inside `core`.
+
+## Packages
+
+| Package | Responsibility | Deps |
+|---------|-----------------|------|
+| `packages/core` | Ports + domain: `reduce`, `evaluateActivity`, use-cases | none |
+| `packages/adapters/compute-docker` | `DockerCompute implements ComputePort` (dockerode) | core, dockerode, zod |
+| `packages/adapters/game-palworld` | `PalworldServer implements GameServerPort` (rcon-client + REST) | core, rcon-client, zod |
+| `packages/adapters/comms-console` | `ConsoleComms implements CommunicationPort` (stdout) | core, pino |
+| `packages/test-support` | Reusable fakes + contract tests | core (+ vitest) |
+| `apps/palworld-local` | Composition root + CLI + `watch` loop | everything |
+
+## The 3 ports (signatures)
+
+> The semantics of states/events/commands is in `docs/03-domain-spec.md`.
+
+```ts
+// ---------- ComputePort ----------
+export interface ComputePort {
+  provision(spec: ComputeSpec): Promise<ComputeHandle>;
+  powerOn(h: ComputeHandle): Promise<void>;
+  powerOff(h: ComputeHandle): Promise<void>;   // graceful stop of the container
+  getState(h: ComputeHandle): Promise<ComputeState>;
+}
+
+export type ComputeState =
+  | { tag: 'Absent' }
+  | { tag: 'Stopped' }
+  | { tag: 'Starting' }
+  | { tag: 'Running'; health: 'starting' | 'healthy' | 'unhealthy' }
+  | { tag: 'Failed'; reason: string };
+
+// ---------- GameServerPort ----------
+export interface GameServerPort {
+  status(): Promise<GameStatus>;
+  getActivePlayers(): Promise<PlayerInfo[]>;
+  saveAndShutdown(o: { graceSeconds: number; message?: string }): Promise<void>;
+}
+
+export interface PlayerInfo { name: string; playerId?: string; steamId?: string; }
+export type GameStatus =
+  | { tag: 'Unreachable' }
+  | { tag: 'Online'; players: number; version?: string };
+
+// ---------- CommunicationPort ----------
+export interface CommunicationPort {
+  receiveCommands(): AsyncIterable<InboundCommand>;     // kindle/rest/status/who/watch
+  notify(e: DomainNotification): Promise<void>;
+}
+
+export type InboundCommand =
+  | { tag: 'Kindle' } | { tag: 'Rest' }
+  | { tag: 'Status' } | { tag: 'Who' } | { tag: 'Watch' };
+
+export type DomainNotification =
+  | { tag: 'StateChanged'; from: string; to: string }
+  | { tag: 'PlayersUpdate'; count: number }
+  | { tag: 'GoingDark'; reason: 'idle' | 'operator' }
+  | { tag: 'Error'; message: string };
+```
+
+## Why one package per adapter (not a single module)
+
+Each adapter drags in heavy and sometimes incompatible deps (Docker SDK, RCON, in the future the GCP
+SDK, discord.js). A single module would force every composition to install them all. With one
+package per adapter, each `app` pulls in **only** what it uses. That is the whole point of the hexagonal approach.
+
+## Dependency rules and boundaries
+
+- `core` is ESM-only, with no deps. It exports ports + domain + types.
+- Adapters depend on `core` with `"@bonfire/core": "workspace:*"`.
+- Config validation (zod) **only at the boundary** (adapters/apps); `core` receives already-validated types.
+- `ADMIN_PASSWORD` is the single source of truth: it feeds the container's env (compute) and the
+  RCON/REST creds (game). It is validated once in the composition root.
+
+## Clean shutdown (domain use-case)
+
+It crosses 2 ports, which is why it lives in `core`, not in an adapter:
+
+```
+getActivePlayers (zero) → SaveAndShutdown(grace) [GameServerPort]
+  → (wait/confirm) → PowerOff [ComputePort]
+  → if the graceful path exceeds the timeout ⇒ forced PowerOff
+```
+
+## Decisions
+
+Non-trivial architecture decisions are recorded as ADRs under `docs/decisions/`. The foundational
+ones, reflected throughout this document, are:
+
+- [ADR 0001 — Naming and domain language](decisions/0001-naming-and-domain-language.md)
+- [ADR 0002 — Hexagonal architecture](decisions/0002-hexagonal-architecture.md)
+- [ADR 0003 — Tech stack](decisions/0003-tech-stack.md)

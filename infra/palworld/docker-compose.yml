@@ -1,0 +1,33 @@
+# Local reference for the Palworld container (used in Milestone 1, NOT in Milestone 0).
+# The `palworld-local` app provisions the container via dockerode; this compose documents
+# the expected "shape" of the container (ports, env, volume) and serves for manual testing.
+#
+# Windows 11 / WSL2 gotchas:
+#  - Save on a NAMED VOLUME (palworld-saves), never a Windows bind-mount (slow IO/corruption).
+#  - Requires .wslconfig with memory>=16GB and networkingMode=mirrored (client's UDP 8211).
+services:
+  palworld:
+    image: thijsvanloef/palworld-server-docker:latest
+    platform: linux/amd64
+    container_name: bonfire-palworld
+    restart: "no"
+    stop_grace_period: 30s
+    ports:
+      - "8211:8211/udp"   # game (client)
+      - "25575:25575/tcp" # RCON
+      - "8212:8212/tcp"   # REST API
+    environment:
+      SERVER_NAME: "Bonfire - Palworld"
+      PLAYERS: "16"
+      COMMUNITY: "false"
+      RCON_ENABLED: "true"
+      RCON_PORT: "25575"
+      REST_API_ENABLED: "true"
+      REST_API_PORT: "8212"
+      # ADMIN_PASSWORD is the ONLY source of truth: RCON password + REST Basic-auth.
+      ADMIN_PASSWORD: "change-me"
+    volumes:
+      - palworld-saves:/palworld
+
+volumes:
+  palworld-saves:

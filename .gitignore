@@ -1,0 +1,22 @@
+# deps
+node_modules/
+
+# build
+dist/
+*.tsbuildinfo
+
+# tests
+coverage/
+
+# env / secrets
+.env
+.env.*
+!.env.example
+
+# logs / os
+*.log
+.DS_Store
+Thumbs.db
+
+# editor / tooling local settings (personal, not shared)
+.claude/settings.local.json

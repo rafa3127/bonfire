@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json.schemastore.org/tsconfig",
+  "files": [],
+  "references": [
+    { "path": "packages/core" },
+    { "path": "packages/test-support" },
+    { "path": "packages/adapters/compute-docker" },
+    { "path": "packages/adapters/game-palworld" },
+    { "path": "packages/adapters/comms-console" },
+    { "path": "apps/palworld-local" }
+  ]
+}
