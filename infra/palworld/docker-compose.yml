@@ -25,7 +25,8 @@ services:
       REST_API_ENABLED: "true"
       REST_API_PORT: "8212"
       # ADMIN_PASSWORD is the ONLY source of truth: RCON password + REST Basic-auth.
-      ADMIN_PASSWORD: "change-me"
+      # Never hardcode it: provide it via infra/palworld/.env (gitignored). See .env.example.
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?set ADMIN_PASSWORD in infra/palworld/.env}
     volumes:
       - palworld-saves:/palworld
 
