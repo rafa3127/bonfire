@@ -153,13 +153,35 @@ export function evaluateActivity(input: {
    (no loaded world) or a `PowerOff{forced}` from a timeout.
 6. Exhaustive `switch` with `default: never` in each state/event.
 
+## Command execution (core use-case)
+
+`reduce` is pure and only *returns* commands. A `core` use-case interprets them (see ADR 0004):
+
+```ts
+export interface RuntimeContext {
+  spec: ComputeSpec;        // what to provision (built at the composition root)
+  handle?: ComputeHandle;   // set once `Provision` runs; needed by PowerOn/PowerOff
+}
+
+export function executeCommands(
+  commands: readonly SessionCommand[],
+  ports: { compute: ComputePort; game: GameServerPort; comms: CommunicationPort },
+  ctx: RuntimeContext,
+): Promise<RuntimeContext>;  // runs commands in order, returns the updated context
+```
+
+- Maps each command to one port call **in order** (so `SaveAndShutdown` runs before `PowerOff`):
+  `Provision`→`compute.provision` (stores the handle in `ctx`), `PowerOn`/`PowerOff`→`compute.*`,
+  `SaveAndShutdown`→`game.saveAndShutdown`, `Notify`→`comms.notify`.
+- `QueryPlayers` is a **no-op** here: player observation is driven by the poll loop below.
+- Infra state (`ComputeHandle`) lives in `RuntimeContext`, never in the pure `SessionState`.
+
 ## Shell responsibility (imperative shell, in `apps/*`)
 
 - Maintains the clock and the **poll loop** (`pollIntervalMs`): calls `getActivePlayers()`,
   builds `PlayersObserved{count, at}` and `Tick{at}`, and passes them to `reduce`.
-- Interprets the **commands** returned by calling the ports (`Provision`→`compute.provision`,
-  `SaveAndShutdown`→`game.saveAndShutdown`, `PowerOff`→`compute.powerOff`, `Notify`→`comms.notify`).
-- Persists/maintains the current `SessionState` between iterations.
+- Calls `executeCommands` with the commands returned by `reduce`.
+- Persists/maintains the current `SessionState` **and** `RuntimeContext` between iterations.
 
 ## Minimal test cases (derived)
 

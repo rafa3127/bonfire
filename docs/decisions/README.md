@@ -12,3 +12,4 @@ When a decision is superseded, add a new ADR and set the old one's `status` to `
 | [0001](0001-naming-and-domain-language.md) | Naming and domain language (Bonfire, `kindle`/`rest`, states) | accepted |
 | [0002](0002-hexagonal-architecture.md) | Hexagonal architecture (functional core, imperative shell) | accepted |
 | [0003](0003-tech-stack.md) | Tech stack | accepted |
+| [0004](0004-command-execution-in-core.md) | Command execution in a core use-case (refines 0002) | accepted |

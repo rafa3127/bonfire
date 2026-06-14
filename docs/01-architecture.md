@@ -21,7 +21,7 @@ rule (`no-restricted-imports`) forbids imports of adapters/`node:*` with I/O ins
 
 | Package | Responsibility | Deps |
 |---------|-----------------|------|
-| `packages/core` | Ports + domain: `reduce`, `evaluateActivity`, use-cases | none |
+| `packages/core` | Ports + domain: `reduce`, `evaluateActivity`, `executeCommands` (command interpreter) + `RuntimeContext` | none |
 | `packages/adapters/compute-docker` | `DockerCompute implements ComputePort` (dockerode) | core, dockerode, zod |
 | `packages/adapters/game-palworld` | `PalworldServer implements GameServerPort` (rcon-client + REST) | core, rcon-client, zod |
 | `packages/adapters/comms-console` | `ConsoleComms implements CommunicationPort` (stdout) | core, pino |
@@ -37,7 +37,7 @@ rule (`no-restricted-imports`) forbids imports of adapters/`node:*` with I/O ins
 export interface ComputePort {
   provision(spec: ComputeSpec): Promise<ComputeHandle>;
   powerOn(h: ComputeHandle): Promise<void>;
-  powerOff(h: ComputeHandle): Promise<void>;   // graceful stop of the container
+  powerOff(h: ComputeHandle, opts?: { forced?: boolean }): Promise<void>;  // forced => kill, else graceful
   getState(h: ComputeHandle): Promise<ComputeState>;
 }
 
@@ -91,7 +91,14 @@ package per adapter, each `app` pulls in **only** what it uses. That is the whol
 - `ADMIN_PASSWORD` is the single source of truth: it feeds the container's env (compute) and the
   RCON/REST creds (game). It is validated once in the composition root.
 
-## Clean shutdown (domain use-case)
+## Command execution (domain use-case)
+
+`reduce` only *returns* `SessionCommand[]`; a `core` use-case `executeCommands(commands, ports, ctx)`
+interprets them by calling the ports, in order, and returns an updated `RuntimeContext`
+(`{ spec, handle? }`). The shell persists that context next to `SessionState`. See ADR 0004 and
+`docs/03-domain-spec.md` for the full contract.
+
+## Clean shutdown (part of the state machine + the executor)
 
 It crosses 2 ports, which is why it lives in `core`, not in an adapter:
 
@@ -101,6 +108,9 @@ getActivePlayers (zero) → SaveAndShutdown(grace) [GameServerPort]
   → if the graceful path exceeds the timeout ⇒ forced PowerOff
 ```
 
+The ordering and the timeout-to-forced-`PowerOff` are encoded in the `Dousing` state of `reduce`
+(`dousingTimeoutMs`); `executeCommands` performs the resulting port calls in the emitted order.
+
 ## Decisions
 
 Non-trivial architecture decisions are recorded as ADRs under `docs/decisions/`. The foundational
@@ -109,3 +119,4 @@ ones, reflected throughout this document, are:
 - [ADR 0001 — Naming and domain language](decisions/0001-naming-and-domain-language.md)
 - [ADR 0002 — Hexagonal architecture](decisions/0002-hexagonal-architecture.md)
 - [ADR 0003 — Tech stack](decisions/0003-tech-stack.md)
+- [ADR 0004 — Command execution in a core use-case](decisions/0004-command-execution-in-core.md)

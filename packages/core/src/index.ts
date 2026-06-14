@@ -17,3 +17,22 @@ export type { IdleDecision, ActivityInput } from './domain/activity.js';
 
 export { reduce } from './domain/reduce.js';
 export { evaluateActivity } from './domain/activity.js';
+
+// Use-cases — orchestration over the ports (see ADR 0004).
+export { executeCommands } from './usecases/execute-commands.js';
+export type { ExecutorPorts, RuntimeContext } from './usecases/execute-commands.js';
+
+// Ports (hexagonal boundary) — interfaces only, implemented by adapters + fakes.
+export type {
+  ComputePort,
+  ComputeSpec,
+  ComputeHandle,
+  ComputeState,
+  PortMapping,
+  VolumeMount,
+  GameServerPort,
+  GameStatus,
+  PlayerInfo,
+  CommunicationPort,
+  InboundCommand,
+} from './ports/index.js';
