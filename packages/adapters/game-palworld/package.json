@@ -16,6 +16,10 @@
     "clean": "tsc -b --clean"
   },
   "dependencies": {
-    "@bonfire/core": "workspace:*"
+    "@bonfire/core": "workspace:*",
+    "zod": "^3.23.0"
+  },
+  "devDependencies": {
+    "@bonfire/test-support": "workspace:*"
   }
 }
