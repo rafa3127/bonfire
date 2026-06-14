@@ -2,16 +2,29 @@
 // DockerCompute (integration), so the abstraction stays honest. `makeSubject` returns a fresh,
 // un-provisioned port each call.
 
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import type { ComputePort, ComputeSpec } from '@bonfire/core';
 
-const spec: ComputeSpec = { name: 'contract', image: 'img:latest', env: {}, ports: [], volumes: [] };
+const defaultSpec: ComputeSpec = { name: 'contract', image: 'img:latest', env: {}, ports: [], volumes: [] };
+
+export interface ComputeContractOptions {
+  // Spec to provision with. The default uses a placeholder image (fine for fakes); a real adapter
+  // must pass a real, long-running image.
+  spec?: ComputeSpec;
+  // Per-test cleanup (e.g. remove the real container) so each test starts from a clean slate.
+  afterEach?: () => Promise<void> | void;
+}
 
 export function computeContract(
   name: string,
   makeSubject: () => ComputePort | Promise<ComputePort>,
+  opts: ComputeContractOptions = {},
 ): void {
+  const spec = opts.spec ?? defaultSpec;
   describe(`ComputePort contract — ${name}`, () => {
+    const cleanup = opts.afterEach;
+    if (cleanup) afterEach(cleanup);
+
     it('provision yields a usable handle and a non-Absent state', async () => {
       const compute = await makeSubject();
       const handle = await compute.provision(spec);

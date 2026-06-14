@@ -67,6 +67,9 @@ importers:
         specifier: ^4.0.0
         version: 4.0.12
     devDependencies:
+      '@bonfire/test-support':
+        specifier: workspace:*
+        version: link:../../test-support
       '@types/dockerode':
         specifier: ^3.3.0
         version: 3.3.47

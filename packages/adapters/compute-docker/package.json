@@ -20,6 +20,7 @@
     "dockerode": "^4.0.0"
   },
   "devDependencies": {
+    "@bonfire/test-support": "workspace:*",
     "@types/dockerode": "^3.3.0"
   }
 }
