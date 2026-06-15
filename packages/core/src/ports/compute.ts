@@ -2,6 +2,8 @@
 // First impl: DockerCompute (dockerode). Future: GceCompute, FlyCompute.
 // Source of truth for the signatures: docs/01-architecture.md.
 
+import type { StateBlob } from './archive.js';
+
 export interface PortMapping {
   readonly port: number; // port the workload listens on
   readonly protocol: 'tcp' | 'udp';
@@ -43,6 +45,15 @@ export interface ComputePort {
   provision(spec: ComputeSpec): Promise<ComputeHandle>;
   powerOn(handle: ComputeHandle): Promise<void>;
   // `forced` (after a domain timeout) => kill immediately; otherwise a graceful stop.
+  // Idempotent: stopping an already-stopped resource is a no-op (hibernate relies on this).
   powerOff(handle: ComputeHandle, opts?: { forced?: boolean }): Promise<void>;
   getState(handle: ComputeHandle): Promise<ComputeState>;
+  // --- decoupled persistence (ADR 0006) ---
+  // Delete the resource AND its disk (true near-zero idle cost). Used by hibernate and by a dev teardown.
+  destroy(handle: ComputeHandle): Promise<void>;
+  // Read the durable state (the save) out as a portable blob, for archiving. The resource should be
+  // stopped first (no concurrent writes) — see the hibernate use-case.
+  exportState(handle: ComputeHandle): Promise<StateBlob>;
+  // Restore a previously-exported blob onto the resource's disk, before powerOn (see wake).
+  importState(handle: ComputeHandle, data: StateBlob): Promise<void>;
 }

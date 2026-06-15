@@ -11,3 +11,4 @@ export type {
 } from './compute.js';
 export type { GameServerPort, GameStatus, PlayerInfo } from './game.js';
 export type { CommunicationPort, InboundCommand } from './comms.js';
+export type { ArchivePort, ArchiveHandle, StateBlob } from './archive.js';

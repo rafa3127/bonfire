@@ -1,7 +1,7 @@
 // FakeCompute — in-memory ComputePort. Models the lifecycle Absent -> Stopped (provision) ->
 // Running (powerOn) -> Stopped (powerOff). Records every call so tests can assert orchestration.
 
-import type { ComputeHandle, ComputePort, ComputeSpec, ComputeState } from '@bonfire/core';
+import type { ComputeHandle, ComputePort, ComputeSpec, ComputeState, StateBlob } from '@bonfire/core';
 
 export interface FakeComputeOptions {
   health?: 'starting' | 'healthy' | 'unhealthy'; // health reported once Running (default 'healthy')
@@ -9,6 +9,7 @@ export interface FakeComputeOptions {
 
 export class FakeCompute implements ComputePort {
   private readonly resources = new Map<string, ComputeState>();
+  private readonly saves = new Map<string, Uint8Array[]>(); // in-memory durable state per handle
   private seq = 0;
   private readonly health: 'starting' | 'healthy' | 'unhealthy';
 
@@ -17,7 +18,10 @@ export class FakeCompute implements ComputePort {
     powerOn: string[];
     powerOff: Array<{ id: string; forced: boolean }>;
     getState: string[];
-  } = { provision: [], powerOn: [], powerOff: [], getState: [] };
+    destroy: string[];
+    exportState: string[];
+    importState: string[];
+  } = { provision: [], powerOn: [], powerOff: [], getState: [], destroy: [], exportState: [], importState: [] };
 
   constructor(opts: FakeComputeOptions = {}) {
     this.health = opts.health ?? 'healthy';
@@ -46,6 +50,29 @@ export class FakeCompute implements ComputePort {
   async getState(handle: ComputeHandle): Promise<ComputeState> {
     this.calls.getState.push(handle.id);
     return this.resources.get(handle.id) ?? { tag: 'Absent' };
+  }
+
+  async destroy(handle: ComputeHandle): Promise<void> {
+    this.calls.destroy.push(handle.id);
+    this.resources.delete(handle.id); // -> Absent; disk gone too
+    this.saves.delete(handle.id);
+  }
+
+  async exportState(handle: ComputeHandle): Promise<StateBlob> {
+    this.calls.exportState.push(handle.id);
+    this.ensureKnown(handle.id, 'exportState');
+    const chunks = this.saves.get(handle.id) ?? [];
+    return (async function* () {
+      yield* chunks;
+    })();
+  }
+
+  async importState(handle: ComputeHandle, data: StateBlob): Promise<void> {
+    this.calls.importState.push(handle.id);
+    this.ensureKnown(handle.id, 'importState');
+    const chunks: Uint8Array[] = [];
+    for await (const chunk of data) chunks.push(chunk);
+    this.saves.set(handle.id, chunks);
   }
 
   private ensureKnown(id: string, op: string): void {

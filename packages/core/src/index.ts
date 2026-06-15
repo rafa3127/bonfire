@@ -22,6 +22,10 @@ export { evaluateActivity } from './domain/activity.js';
 export { executeCommands } from './usecases/execute-commands.js';
 export type { ExecutorPorts, RuntimeContext } from './usecases/execute-commands.js';
 
+// Hibernation use-cases — decoupled persistence (see ADR 0006).
+export { hibernate, wake } from './usecases/hibernate.js';
+export type { HibernationPorts } from './usecases/hibernate.js';
+
 // Ports (hexagonal boundary) — interfaces only, implemented by adapters + fakes.
 export type {
   ComputePort,
@@ -35,4 +39,7 @@ export type {
   PlayerInfo,
   CommunicationPort,
   InboundCommand,
+  ArchivePort,
+  ArchiveHandle,
+  StateBlob,
 } from './ports/index.js';
