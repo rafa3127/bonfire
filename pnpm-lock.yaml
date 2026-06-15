@@ -53,6 +53,13 @@ importers:
       zod:
         specifier: ^3.23.0
         version: 3.25.76
+    devDependencies:
+      '@types/dockerode':
+        specifier: ^3.3.0
+        version: 3.3.47
+      dockerode:
+        specifier: ^4.0.0
+        version: 4.0.12
 
   packages/adapters/comms-console:
     dependencies:
