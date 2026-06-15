@@ -13,3 +13,4 @@ When a decision is superseded, add a new ADR and set the old one's `status` to `
 | [0002](0002-hexagonal-architecture.md) | Hexagonal architecture (functional core, imperative shell) | accepted |
 | [0003](0003-tech-stack.md) | Tech stack | accepted |
 | [0004](0004-command-execution-in-core.md) | Command execution in a core use-case (refines 0002) | accepted |
+| [0005](0005-failure-handling.md) | Failure handling: unreachable grace in domain, port-failure resilience in shell (refines 0004) | accepted |

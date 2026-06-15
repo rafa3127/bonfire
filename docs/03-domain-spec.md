@@ -26,15 +26,25 @@ User-facing states: `DARK → KINDLING → LIT → EMBERS → DARK`. `DOUSING` i
 sub-state (clean shutdown in progress) that is modeled explicitly to handle the timeout to
 forced `PowerOff`.
 
+Not drawn: from `LIT` or `EMBERS`, if the game server stops responding (`Unreachable`) for longer
+than `unreachableGraceMs`, the session escalates straight to `DARK` with a **forced** `PowerOff`
+(a clean save is impossible against a dead server) — see the Lit/Embers tables. Port-call failures
+do not appear in the machine at all: they are absorbed by the shell and re-tried on the next poll
+(see *Shell responsibility* + ADR 0005).
+
 ## Types
 
 ```ts
 export type SessionState =
   | { tag: 'Dark' }
   | { tag: 'Kindling'; since: Date }
-  | { tag: 'Lit'; players: number; lastSeenActive: Date }
-  | { tag: 'Embers'; emberSince: Date; players: number }      // players always 0 here
+  | { tag: 'Lit'; players: number; lastSeenActive: Date; unreachableSince?: Date }
+  | { tag: 'Embers'; emberSince: Date; players: number; unreachableSince?: Date } // players always 0 here
   | { tag: 'Dousing'; since: Date; reason: 'idle' | 'operator' };
+
+// `unreachableSince` (Lit/Embers only): set when the game server first stops responding during a
+// live session; cleared on the next successful observation. Absent = currently reachable. It drives
+// the unreachable grace -> forced PowerOff (a save is impossible against a dead server).
 
 export type SessionEvent =                                     // all carry `at: Date`
   | { tag: 'Kindle'; at: Date }
@@ -42,6 +52,7 @@ export type SessionEvent =                                     // all carry `at:
   | { tag: 'Provisioned'; at: Date }
   | { tag: 'PoweredOff'; at: Date }
   | { tag: 'PlayersObserved'; count: number; at: Date }
+  | { tag: 'Unreachable'; at: Date }                          // server did not respond this poll
   | { tag: 'Tick'; at: Date };
 
 export type SessionCommand =
@@ -56,6 +67,7 @@ export interface SessionConfig {
   emberGraceMs: number;        // time with 0 players in Embers before shutting down
   kindleTimeoutMs: number;     // max in Kindling before declaring failure
   dousingTimeoutMs: number;    // max waiting for PoweredOff before forced PowerOff
+  unreachableGraceMs: number;  // max a live session (Lit/Embers) tolerates an unreachable server
   defaultGraceSeconds: number; // in-game grace for SaveAndShutdown
 }
 
@@ -84,26 +96,38 @@ Notation: `→ State; [commands]`. Events not listed for a state are **no-ops**
 | `PlayersObserved{count}` | `→ Lit{players:count, lastSeenActive:at}; [Notify(Kindling→Lit), Notify(PlayersUpdate count)]` |
 | `Tick{at}` if `at-since > kindleTimeoutMs` | `→ Dark; [PowerOff{forced:true}, Notify(Error 'kindle timeout'), Notify(Kindling→Dark)]` |
 | `Tick{at}` if within deadline | no-op |
+| `Unreachable` | no-op (still booting; `kindleTimeoutMs` governs a stuck boot) |
 | `Rest` | `→ Dark; [PowerOff{forced:false}, Notify(GoingDark operator), Notify(Kindling→Dark)]` |
 | `PoweredOff` | `→ Dark; [Notify(Kindling→Dark)]` |
 
 > In Kindling there is not yet a loaded world with players → the `Rest` does not require `SaveAndShutdown`.
 
-### Lit{players, lastSeenActive}
+### Lit{players, lastSeenActive, unreachableSince?}
 | Event | Result |
 |--------|-----------|
-| `PlayersObserved{count>0, at}` | `→ Lit{players:count, lastSeenActive:at}; [PlayersUpdate if count changed]` |
-| `PlayersObserved{count==0, at}` | `→ Embers{emberSince:at, players:0}; [Notify(Lit→Embers)]` |
+| `PlayersObserved{count>0, at}` | `→ Lit{players:count, lastSeenActive:at}` (clears `unreachableSince`)`; [PlayersUpdate if count changed]` |
+| `PlayersObserved{count==0, at}` | `→ Embers{emberSince:at, players:0}` (clears `unreachableSince`)`; [Notify(Lit→Embers)]` |
+| `Unreachable{at}` if `unreachableSince` unset | `→ Lit{players, lastSeenActive, unreachableSince:at}; []` (start the countdown) |
+| `Unreachable{at}` if already set | no-op (countdown stable; `unreachableSince` is NOT reset) |
+| `Tick{at}` if `unreachableSince` set and `at-unreachableSince ≥ unreachableGraceMs` | `→ Dark; [PowerOff{forced:true}, Notify(Error 'server unreachable'), Notify(Lit→Dark)]` |
+| `Tick` otherwise | no-op (players present, or still within unreachable grace) |
 | `Rest{at}` | `→ Dousing{since:at, reason:'operator'}; [SaveAndShutdown(defaultGraceSeconds), Notify(GoingDark operator), Notify(Lit→Dousing)]` |
-| `Tick` | no-op (there are players) |
 
-### Embers{emberSince, players:0}
+### Embers{emberSince, players:0, unreachableSince?}
+Two countdowns run here. The **unreachable** check takes priority: while the server is unreachable
+the idle path is suspended (a clean `SaveAndShutdown` would fail), so a sustained-unreachable Embers
+escalates to a forced `PowerOff`, never a doomed save.
+
 | Event | Result |
 |--------|-----------|
-| `PlayersObserved{count>0, at}` | `→ Lit{players:count, lastSeenActive:at}; [Notify(Embers→Lit /*reignite*/), PlayersUpdate]` |
-| `PlayersObserved{count==0}` | `→ Embers{emberSince, players:0}; []` (keeps counting; `emberSince` is NOT reset) |
-| `Tick{at}` if `at-emberSince ≥ emberGraceMs` | `→ Dousing{since:at, reason:'idle'}; [SaveAndShutdown(defaultGraceSeconds), Notify(GoingDark idle), Notify(Embers→Dousing)]` |
-| `Tick{at}` if within grace | no-op |
+| `PlayersObserved{count>0, at}` | `→ Lit{players:count, lastSeenActive:at}` (clears `unreachableSince`)`; [Notify(Embers→Lit /*reignite*/), PlayersUpdate]` |
+| `PlayersObserved{count==0}` | `→ Embers{emberSince, players:0}` (clears `unreachableSince`)`; []` (keeps counting; `emberSince` is NOT reset) |
+| `Unreachable{at}` if `unreachableSince` unset | `→ Embers{emberSince, players:0, unreachableSince:at}; []` (start the countdown) |
+| `Unreachable{at}` if already set | no-op (countdown stable) |
+| `Tick{at}` if `unreachableSince` set and `at-unreachableSince ≥ unreachableGraceMs` | `→ Dark; [PowerOff{forced:true}, Notify(Error 'server unreachable'), Notify(Embers→Dark)]` |
+| `Tick{at}` if `unreachableSince` set but within grace | no-op (idle path suspended while unreachable) |
+| `Tick{at}` if reachable and `at-emberSince ≥ emberGraceMs` | `→ Dousing{since:at, reason:'idle'}; [SaveAndShutdown(defaultGraceSeconds), Notify(GoingDark idle), Notify(Embers→Dousing)]` |
+| `Tick{at}` if reachable and within grace | no-op |
 | `Rest{at}` | `→ Dousing{since:at, reason:'operator'}; [SaveAndShutdown(defaultGraceSeconds), Notify(...)]` |
 
 ### Dousing{since, reason}
@@ -150,8 +174,14 @@ export function evaluateActivity(input: {
 4. The inactivity countdown **is not reset** while there are still 0 players
    (`emberSince` is stable until leaving Embers).
 5. Every shutdown goes through `SaveAndShutdown` **before** `PowerOff`, except from `Kindling`
-   (no loaded world) or a `PowerOff{forced}` from a timeout.
+   (no loaded world) or a `PowerOff{forced}` from a timeout (kindle/dousing) or sustained
+   unreachability.
 6. Exhaustive `switch` with `default: never` in each state/event.
+7. `unreachableSince` (Lit/Embers) is set on the **first** `Unreachable` and cleared by the next
+   successful `PlayersObserved`; a repeated `Unreachable` does NOT reset it (the countdown is stable,
+   mirroring invariant 4).
+8. While `unreachableSince` is set, the session **never** emits `SaveAndShutdown` — a
+   sustained-unreachable shutdown is always a forced `PowerOff` (a save against a dead server fails).
 
 ## Command execution (core use-case)
 
@@ -178,10 +208,17 @@ export function executeCommands(
 
 ## Shell responsibility (imperative shell, in `apps/*`)
 
-- Maintains the clock and the **poll loop** (`pollIntervalMs`): calls `getActivePlayers()`,
-  builds `PlayersObserved{count, at}` and `Tick{at}`, and passes them to `reduce`.
+- Maintains the clock and the **poll loop** (`pollIntervalMs`): probes `status()`; if `Online`,
+  calls `getActivePlayers()` and builds `PlayersObserved{count, at}`, otherwise builds
+  `Unreachable{at}`; always builds `Tick{at}`. Passes them to `reduce`.
 - Calls `executeCommands` with the commands returned by `reduce`.
 - Persists/maintains the current `SessionState` **and** `RuntimeContext` between iterations.
+- **Resilience (the loop never dies):** a thrown port call (a failed `provision`/`powerOn`/
+  `saveAndShutdown`/`powerOff`, or a probe that throws) is caught at the poll boundary and surfaced
+  via `comms.notify(Error)`; the poll is skipped and **retried on the next tick**. State always
+  progresses (committed before the effect runs), so the existing timeouts (kindle/dousing/unreachable)
+  guarantee the session eventually resolves to `Dark` even if effects keep failing. No dedicated
+  retry/backoff machinery — the poll cadence *is* the retry. See ADR 0005.
 
 ## Minimal test cases (derived)
 
@@ -191,4 +228,11 @@ export function executeCommands(
 - Manual rest from Lit: emits `SaveAndShutdown` and goes to `Dousing`.
 - Kindling timeout: `Tick` past `kindleTimeoutMs` ⇒ `Dark` + `PowerOff{forced}`.
 - Dousing timeout: `Tick` past `dousingTimeoutMs` ⇒ `Dark` + `PowerOff{forced}`.
+- Unreachable in Lit: `Unreachable` starts the countdown; a later `PlayersObserved` clears it;
+  `Tick` past `unreachableGraceMs` ⇒ `Dark` + `PowerOff{forced}` and **no** `SaveAndShutdown`.
+- Unreachable in Embers: while unreachable the idle path is suspended; `Tick` past
+  `unreachableGraceMs` ⇒ forced `PowerOff` to `Dark`; a `PlayersObserved(0)` clears `unreachableSince`
+  and resumes the idle countdown.
+- Repeated `Unreachable` does not reset `unreachableSince` (invariant 7).
+- Kindling ignores `Unreachable` (still booting; governed by `kindleTimeoutMs`).
 - `evaluateActivity`: full 5-row table.
