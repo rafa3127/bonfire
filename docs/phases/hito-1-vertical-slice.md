@@ -16,9 +16,11 @@ shuts off by itself when there is no one for N minutes — all local, no cloud o
       `executeCommands` (see ADR 0004), tested with inline doubles in `core`; the shared fakes live
       in `test-support`
 
-> Coverage gate still to wire: `@vitest/coverage-v8` + a 100% threshold for `core`. The domain
-> code is ready for it — the only unreachable defensive lines (`assertNever` + its `default`) are
-> already marked with `/* v8 ignore */`.
+> Coverage gate wired: `@vitest/coverage-v8` with a **100%** threshold (statements/branches/
+> functions/lines) on `core` and the mockable adapter code (`pnpm test:coverage`, config in
+> `vitest.config.ts`). Non-mockable real I/O (Docker/REST/stdin) is excluded and verified by
+> integration; the only unreachable defensive code (`assertNever` + the `??` I/O defaults) is
+> wrapped in `/* v8 ignore */`. Composition (`apps/*`) is not gated.
 
 ### 2. `test-support`
 - [x] `FakeCompute`, `FakeGameServer`, `FakeComms`
@@ -77,7 +79,7 @@ without a container.
 ## Exit criterion (DoD)
 
 - Unit tests green with the Milestone's coverage targets (100% in `core` and mockable code).
-  → 105 unit + contract tests green. **Pending:** wire `@vitest/coverage-v8` + a 100% threshold to
-  *enforce* it (code is ready; the only unreachable lines carry `/* v8 ignore */`).
+  → 105 unit + contract tests green, and `pnpm test:coverage` **enforces** 100%
+    (statements/branches/functions/lines) on `core` + the mockable adapters. ✅ met.
 - Integration: the full `kindle → play → idle → auto-rest` cycle observed against real Palworld
   in local Docker, with the save intact. → **✅ met (verified manually on 2026-06-14).**

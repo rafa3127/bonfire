@@ -80,6 +80,7 @@ corepack enable pnpm        # enable pnpm
 pnpm install
 pnpm -r build               # tsc -b across the whole monorepo
 pnpm test                   # unit (Vitest)
+pnpm test:coverage          # unit + 100% coverage gate (core + mockable adapters)
 pnpm test:integration       # integration (requires Docker running)
 pnpm --filter palworld-local dev kindle palworld
 ```
