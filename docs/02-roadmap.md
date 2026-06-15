@@ -5,7 +5,7 @@
 | **0** | Monorepo scaffolding + SDD docs | No | ✅ Done |
 | **1** | **Local vertical slice**: `core` + 3 real adapters + CLI + auto-rest against Palworld in local Docker | No | ✅ Done (auto-rest verified E2E; 100% coverage gate wired) |
 | **2** | Harden the domain: timeouts, escalation to forced power-off, failure handling | No | ✅ Done (unreachable grace + shell resilience; forced-kill verified vs real Docker) |
-| **2.5** | Decoupled persistence (local): `ArchivePort` + `LocalArchive` + `ComputePort.{destroy,exportState,importState}` + `hibernate`/`wake` use-cases + CLI — all local, no cloud | No | Pending |
+| **2.5** | Decoupled persistence (local): `ArchivePort` + `LocalArchive` + `ComputePort.{destroy,exportState,importState}` + `hibernate`/`wake` use-cases + CLI — all local, no cloud | No | ✅ Done (round-trip verified vs real Docker; gate 100%) |
 | 3 | Cloud — compute **and** archive: `compute-gce` + `archive-gcs` + control plane on Cloud Run + HTTP trigger | GCP | Pending |
 | 4 | `comms-discord` (slash commands kindle/rest/status) | — | Pending |
 | 5 | IaC (Terraform or Pulumi-TS, decided here) + Cloud Scheduler watchdog | GCP | Pending |
