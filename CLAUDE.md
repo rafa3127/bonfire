@@ -34,6 +34,7 @@ Do not write domain code that is not reflected in `docs/03-domain-spec.md`.
 | `docs/decisions/` | Architecture Decision Records (ADRs) — the *why* behind non-trivial choices |
 | `docs/phases/hito-0-scaffolding.md` | Milestone 0 checklist |
 | `docs/phases/hito-1-vertical-slice.md` | Milestone 1 checklist |
+| `docs/phases/hito-2.5-decoupled-persistence.md` | Milestone 2.5 checklist (ArchivePort + hibernate/wake) |
 | `docs/glossary.md` | Vocabulary (kindle/rest/lit/embers/dark…) |
 
 ## Architecture on one screen
@@ -41,7 +42,7 @@ Do not write domain code that is not reflected in `docs/03-domain-spec.md`.
 ```
 core  (domain + ports, ZERO external deps, NO timers)
   ▲ apps → adapters → core   (one-way dependency, never the reverse)
-adapters/*  (one package per adapter: compute-docker, game-palworld, comms-console)
+adapters/*  (one package per adapter: compute-docker, game-palworld, comms-console, archive-local/-gcs)
   ▲
 apps/*  (thin composition roots: wiring + CLI + time loop)
 ```

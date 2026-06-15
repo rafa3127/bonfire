@@ -206,6 +206,16 @@ export function executeCommands(
 - `QueryPlayers` is a **no-op** here: player observation is driven by the poll loop below.
 - Infra state (`ComputeHandle`) lives in `RuntimeContext`, never in the pure `SessionState`.
 
+## Hibernation (operator use-cases, outside the state machine — ADR 0006)
+
+`hibernate` / `wake` do **not** add states or events to `reduce`. They are operator-triggered
+use-cases that orchestrate `game` + `compute` + `archive` (a stopped server is archived to cheap
+storage and the compute is destroyed; `wake` restores it). `DARK` remains the only user-facing "off";
+whether off means *stopped*, *destroyed*, or *destroyed + archived* is infra below the machine. A
+normal `kindle` after hibernation restores transparently: when the executor interprets `Provision`
+it queries `compute.getState` + `archive.exists` and restores from the archive if one is present.
+This keeps `reduce` pure, total, and unchanged.
+
 ## Shell responsibility (imperative shell, in `apps/*`)
 
 - Maintains the clock and the **poll loop** (`pollIntervalMs`): probes `status()`; if `Online`,

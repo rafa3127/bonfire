@@ -21,10 +21,13 @@ rule (`no-restricted-imports`) forbids imports of adapters/`node:*` with I/O ins
 
 | Package | Responsibility | Deps |
 |---------|-----------------|------|
-| `packages/core` | Ports + domain: `reduce`, `evaluateActivity`, `executeCommands` (command interpreter) + `RuntimeContext` | none |
+| `packages/core` | Ports + domain: `reduce`, `evaluateActivity`, `executeCommands` (command interpreter) + `RuntimeContext`, `hibernate`/`wake` use-cases | none |
 | `packages/adapters/compute-docker` | `DockerCompute implements ComputePort` (dockerode) | core, dockerode, zod |
+| `packages/adapters/compute-gce` | `GceCompute implements ComputePort` (GCP SDK) — Milestone 3 | core, GCP SDK, zod |
 | `packages/adapters/game-palworld` | `PalworldServer implements GameServerPort` (rcon-client + REST) | core, rcon-client, zod |
 | `packages/adapters/comms-console` | `ConsoleComms implements CommunicationPort` (stdout) | core, pino |
+| `packages/adapters/archive-local` | `LocalArchive implements ArchivePort` (filesystem) — Milestone 2.5 | core |
+| `packages/adapters/archive-gcs` | `GcsArchive implements ArchivePort` (GCS bucket) — Milestone 3 | core, GCP SDK |
 | `packages/test-support` | Reusable fakes + contract tests | core (+ vitest) |
 | `apps/palworld-local` | Composition root + CLI + `watch` loop | everything |
 
@@ -39,7 +42,13 @@ export interface ComputePort {
   powerOn(h: ComputeHandle): Promise<void>;
   powerOff(h: ComputeHandle, opts?: { forced?: boolean }): Promise<void>;  // forced => kill, else graceful
   getState(h: ComputeHandle): Promise<ComputeState>;
+  destroy(h: ComputeHandle): Promise<void>;                 // delete the resource + its disk (zero idle cost)
+  exportState(h: ComputeHandle): Promise<StateBlob>;        // read the save out as a portable blob
+  importState(h: ComputeHandle, data: StateBlob): Promise<void>; // restore a blob onto the disk (pre powerOn)
 }
+
+// Node-free so `core` stays dependency-free; adapters concretise it (streams/Buffers/files).
+export type StateBlob = AsyncIterable<Uint8Array>;
 
 export type ComputeState =
   | { tag: 'Absent' }
@@ -75,7 +84,29 @@ export type DomainNotification =
   | { tag: 'PlayersUpdate'; count: number }
   | { tag: 'GoingDark'; reason: 'idle' | 'operator' }
   | { tag: 'Error'; message: string };
+
+// ---------- ArchivePort (decoupled state durability — ADR 0006) ----------
+// A pure blob store, independent of compute. Cold tier: the save lives here (cheap, durable) while
+// the VM/container is fully deleted -> near-zero idle cost, and the save becomes portable (migration).
+export interface ArchivePort {
+  save(id: string, data: StateBlob): Promise<ArchiveHandle>;
+  load(id: string): Promise<StateBlob>;
+  exists(id: string): Promise<boolean>;
+  remove(id: string): Promise<void>;
+}
 ```
+
+The `hibernate` / `wake` use-cases live in `core` and orchestrate the three ports in a consistent
+order (archiving only ever against a stopped server):
+
+```
+hibernate: game.saveAndShutdown → (confirm stopped) → compute.exportState → archive.save → compute.destroy
+wake:      compute.provision → archive.load → compute.importState → compute.powerOn
+```
+
+The state machine is untouched: `DARK` stays the user-facing "off"; archival is infra below it. A
+normal `kindle` after hibernation restores because `Provision`, when interpreted, queries
+`compute.getState` + `archive.exists` and restores if an archive is present. See ADR 0006.
 
 ## Why one package per adapter (not a single module)
 
@@ -120,3 +151,5 @@ ones, reflected throughout this document, are:
 - [ADR 0002 — Hexagonal architecture](decisions/0002-hexagonal-architecture.md)
 - [ADR 0003 — Tech stack](decisions/0003-tech-stack.md)
 - [ADR 0004 — Command execution in a core use-case](decisions/0004-command-execution-in-core.md)
+- [ADR 0005 — Failure handling: unreachable grace + shell resilience](decisions/0005-failure-handling.md)
+- [ADR 0006 — Decoupled state persistence: ArchivePort + hibernate/wake](decisions/0006-decoupled-persistence-archive-port.md)
