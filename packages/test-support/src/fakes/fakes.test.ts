@@ -1,7 +1,18 @@
 import { describe, expect, it } from 'vitest';
+import type { StateBlob } from '@bonfire/core';
 import { FakeComms } from './fake-comms.js';
 import { FakeCompute } from './fake-compute.js';
 import { FakeGameServer } from './fake-game-server.js';
+
+async function* blobOf(bytes: Uint8Array): StateBlob {
+  yield bytes;
+}
+
+async function collect(blob: StateBlob): Promise<Uint8Array> {
+  const chunks: Uint8Array[] = [];
+  for await (const chunk of blob) chunks.push(chunk);
+  return chunks.length === 1 ? (chunks[0] as Uint8Array) : new Uint8Array();
+}
 
 describe('FakeCompute', () => {
   it('walks Stopped -> Running -> Stopped and records calls', async () => {
@@ -46,6 +57,18 @@ describe('FakeCompute', () => {
     const compute = new FakeCompute();
     await expect(compute.powerOn({ id: 'ghost' })).rejects.toThrow(/unknown handle/);
     await expect(compute.powerOff({ id: 'ghost' })).rejects.toThrow(/unknown handle/);
+  });
+
+  it('round-trips saved state through import/export, and destroy clears it', async () => {
+    const compute = new FakeCompute();
+    const handle = await compute.provision({ name: 'p', image: 'i', env: {}, ports: [], volumes: [] });
+    const data = new Uint8Array([7, 8, 9]);
+    await compute.importState(handle, blobOf(data));
+    expect(await collect(await compute.exportState(handle))).toEqual(data);
+
+    await compute.destroy(handle);
+    expect(await compute.getState(handle)).toEqual({ tag: 'Absent' });
+    expect(compute.calls.destroy).toEqual([handle.id]);
   });
 });
 

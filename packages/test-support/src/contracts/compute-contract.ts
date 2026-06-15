@@ -46,5 +46,12 @@ export function computeContract(
       await compute.powerOff(handle);
       expect((await compute.getState(handle)).tag).not.toBe('Running');
     });
+
+    it('destroy removes the resource (getState -> Absent)', async () => {
+      const compute = await makeSubject();
+      const handle = await compute.provision(spec);
+      await compute.destroy(handle);
+      expect((await compute.getState(handle)).tag).toBe('Absent');
+    });
   });
 }
