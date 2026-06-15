@@ -6,6 +6,29 @@ import { defineConfig } from 'vitest/config';
 //    Runs separately (`pnpm test:integration`), does not block the unit loop.
 export default defineConfig({
   test: {
+    // Coverage gate. Enforces the Milestone's testing target: 100% on `core` and on the
+    // mockable adapter code (a substitutable collaborator makes them unit-testable). It runs
+    // with the default `pnpm test` (unit project). Non-mockable real I/O (Docker/REST) is
+    // excluded here and verified by integration tests instead; composition (`apps/*`) is not gated.
+    coverage: {
+      provider: 'v8',
+      all: true, // measure listed files even if no test imports them (an untested file must fail, not vanish)
+      include: [
+        'packages/core/src/**/*.ts',
+        'packages/adapters/comms-console/src/**/*.ts',
+        'packages/adapters/compute-docker/src/mapping.ts', // pure shape logic; docker-compute.ts is I/O (integration)
+        'packages/adapters/game-palworld/src/parse.ts',
+        'packages/adapters/game-palworld/src/palworld-server.ts', // injectable HTTP -> unit-testable
+      ],
+      exclude: [
+        '**/*.test.ts',
+        '**/index.ts', // barrel re-exports
+        'packages/core/src/ports/**', // port interfaces (types only, no runtime)
+        'packages/core/src/domain/session.ts', // discriminated-union types only
+        'packages/core/src/domain/notifications.ts', // notification types only
+      ],
+      thresholds: { 100: true }, // lines/functions/branches/statements all at 100%
+    },
     projects: [
       {
         test: {

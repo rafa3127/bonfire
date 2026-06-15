@@ -33,6 +33,8 @@ export class PalworldServer implements GameServerPort {
   constructor(opts: PalworldServerOptions) {
     this.baseUrl = opts.baseUrl.replace(/\/+$/, '');
     this.authHeader = `Basic ${Buffer.from(`admin:${opts.adminPassword}`).toString('base64')}`;
+    // The `??` default is the global-fetch client — exercised by integration, not unit.
+    /* v8 ignore next */
     this.http = opts.http ?? defaultHttp;
   }
 

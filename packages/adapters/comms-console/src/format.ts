@@ -19,7 +19,10 @@ export function formatNotification(notification: DomainNotification): string {
   }
 }
 
+// Unreachable exhaustiveness guard (the notification switch is total). Whole function ignored so
+// it doesn't count as an uncovered function under the 100% gate.
+/* v8 ignore start */
 function assertNever(x: never): never {
-  /* v8 ignore next */
   throw new Error(`comms-console: unknown notification ${JSON.stringify(x)}`);
 }
+/* v8 ignore stop */

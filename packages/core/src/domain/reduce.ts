@@ -19,12 +19,14 @@ const stateChanged = (from: SessionState['tag'], to: SessionState['tag']): Sessi
   notify({ tag: 'StateChanged', from, to });
 const keep = (state: SessionState): ReduceResult => ({ state, commands: [] });
 
+// Unreachable: the state switch is exhaustive. Guards against a future state variant being added
+// without a handler — a compile error here, never a runtime path (so totality holds). The whole
+// function is ignored so it doesn't count as an uncovered function under the 100% gate.
+/* v8 ignore start */
 function assertNever(x: never): never {
-  // Unreachable: the state switch is exhaustive. This guards against a future state variant being
-  // added without a handler — a compile error here, never a runtime path (so totality holds).
-  /* v8 ignore next */
   throw new Error(`reduce: unhandled state variant ${JSON.stringify(x)}`);
 }
+/* v8 ignore stop */
 
 export function reduce(state: SessionState, event: SessionEvent, cfg: SessionConfig): ReduceResult {
   switch (state.tag) {

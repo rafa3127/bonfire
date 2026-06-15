@@ -57,6 +57,7 @@ async function runOne(
       // No-op: player observation is driven by the shell's poll loop, which calls
       // getActivePlayers directly and feeds PlayersObserved back into reduce (see ADR 0004).
       return ctx;
+    /* v8 ignore next 2 */
     default:
       return assertNever(command);
   }
@@ -69,7 +70,10 @@ function requireHandle(ctx: RuntimeContext, command: string): ComputeHandle {
   return ctx.handle;
 }
 
+// Unreachable exhaustiveness guard (the command switch is total). Whole function ignored so it
+// doesn't count as an uncovered function under the 100% gate.
+/* v8 ignore start */
 function assertNever(x: never): never {
-  /* v8 ignore next */
   throw new Error(`executeCommands: unhandled command ${JSON.stringify(x)}`);
 }
+/* v8 ignore stop */
