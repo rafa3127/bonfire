@@ -50,9 +50,26 @@ export class WatchEngine {
   }
 
   // One poll cycle at time `now`: observe the world, build the events, dispatch them in order.
+  // Resilience (ADR 0005): the loop must never die. A thrown port call (probe or effect) is caught,
+  // surfaced via comms, and retried on the next poll. State always progresses (it is committed
+  // before effects run), so the kindle/dousing/unreachable timeouts still resolve the session even
+  // if effects keep failing.
   async poll(now: Date): Promise<void> {
-    for (const event of await this.observe(now)) {
-      await this.dispatch(event);
+    try {
+      for (const event of await this.observe(now)) {
+        await this.dispatch(event);
+      }
+    } catch (err) {
+      await this.notifyError(err);
+    }
+  }
+
+  private async notifyError(err: unknown): Promise<void> {
+    const message = err instanceof Error ? err.message : String(err);
+    try {
+      await this.ports.comms.notify({ tag: 'Error', message });
+    } catch {
+      // A failing comms sink must not crash the loop either — drop it and keep polling.
     }
   }
 
@@ -62,11 +79,14 @@ export class WatchEngine {
       case 'Kindling':
       case 'Lit':
       case 'Embers': {
-        // Only believe a player count when the server is actually reachable; while it is still
-        // booting (Unreachable) we just wait, letting Tick drive the kindle timeout.
+        // Believe a player count only when the server actually answers; otherwise report it as
+        // Unreachable so the domain can run its grace (in Kindling that is a no-op — Tick drives the
+        // kindle timeout while it boots; in Lit/Embers it arms the unreachable grace).
         if ((await this.ports.game.status()).tag === 'Online') {
           const players = await this.ports.game.getActivePlayers();
           events.push({ tag: 'PlayersObserved', count: players.length, at: now });
+        } else {
+          events.push({ tag: 'Unreachable', at: now });
         }
         break;
       }

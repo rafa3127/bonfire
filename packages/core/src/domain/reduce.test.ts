@@ -8,6 +8,7 @@ const cfg: SessionConfig = {
   emberGraceMs: 300_000, // 5 min
   kindleTimeoutMs: 120_000, // 2 min
   dousingTimeoutMs: 60_000, // 1 min
+  unreachableGraceMs: 90_000, // 1.5 min
   defaultGraceSeconds: 30,
 };
 
@@ -91,6 +92,12 @@ describe('reduce — Kindling', () => {
     expect(r.state).toEqual({ tag: 'Dark' });
     expect(r.commands).toEqual([stateChanged('Kindling', 'Dark')]);
   });
+
+  it('ignores Unreachable while booting (kindleTimeoutMs governs a stuck boot)', () => {
+    const r = reduce(kindling, { tag: 'Unreachable', at: at(5000) }, cfg);
+    expect(r.state).toEqual(kindling);
+    expect(r.commands).toEqual([]);
+  });
 });
 
 describe('reduce — Lit', () => {
@@ -124,10 +131,48 @@ describe('reduce — Lit', () => {
     ]);
   });
 
-  it('Tick is a no-op (there are players)', () => {
+  it('Tick is a no-op (there are players, server reachable)', () => {
     const r = reduce(lit, { tag: 'Tick', at: at(999_999) }, cfg);
     expect(r.state).toEqual(lit);
     expect(r.commands).toEqual([]);
+  });
+
+  it('Unreachable starts the countdown (sets unreachableSince), no commands', () => {
+    const r = reduce(lit, { tag: 'Unreachable', at: at(1000) }, cfg);
+    expect(r.state).toEqual({ tag: 'Lit', players: 2, lastSeenActive: t0, unreachableSince: at(1000) });
+    expect(r.commands).toEqual([]);
+  });
+
+  it('a repeated Unreachable does not reset unreachableSince (invariant 7)', () => {
+    const unreachable: SessionState = { tag: 'Lit', players: 2, lastSeenActive: t0, unreachableSince: at(1000) };
+    const r = reduce(unreachable, { tag: 'Unreachable', at: at(5000) }, cfg);
+    expect(r.state).toEqual(unreachable); // still at(1000)
+    expect(r.commands).toEqual([]);
+  });
+
+  it('a successful PlayersObserved clears unreachableSince', () => {
+    const unreachable: SessionState = { tag: 'Lit', players: 2, lastSeenActive: t0, unreachableSince: at(1000) };
+    const r = reduce(unreachable, { tag: 'PlayersObserved', count: 2, at: at(2000) }, cfg);
+    expect(r.state).toEqual({ tag: 'Lit', players: 2, lastSeenActive: at(2000) }); // no unreachableSince
+  });
+
+  it('Tick within the unreachable grace is a no-op', () => {
+    const unreachable: SessionState = { tag: 'Lit', players: 2, lastSeenActive: t0, unreachableSince: at(1000) };
+    const r = reduce(unreachable, { tag: 'Tick', at: at(1000 + cfg.unreachableGraceMs - 1) }, cfg);
+    expect(r.state).toEqual(unreachable);
+    expect(r.commands).toEqual([]);
+  });
+
+  it('Tick past the unreachable grace -> Dark, forced power off, NO save', () => {
+    const unreachable: SessionState = { tag: 'Lit', players: 2, lastSeenActive: t0, unreachableSince: at(1000) };
+    const r = reduce(unreachable, { tag: 'Tick', at: at(1000 + cfg.unreachableGraceMs) }, cfg);
+    expect(r.state).toEqual({ tag: 'Dark' });
+    expect(r.commands).toEqual([
+      { tag: 'PowerOff', forced: true },
+      { tag: 'Notify', notification: { tag: 'Error', message: 'server unreachable' } },
+      stateChanged('Lit', 'Dark'),
+    ]);
+    expect(r.commands).not.toContainEqual(expect.objectContaining({ tag: 'SaveAndShutdown' }));
   });
 });
 
@@ -170,6 +215,46 @@ describe('reduce — Embers', () => {
     expect(r.state).toEqual({ tag: 'Dousing', since: at(1000), reason: 'operator' });
     expect(r.commands).toContainEqual({ tag: 'SaveAndShutdown', graceSeconds: cfg.defaultGraceSeconds });
   });
+
+  it('Unreachable starts the countdown (keeps emberSince), no commands', () => {
+    const r = reduce(embers, { tag: 'Unreachable', at: at(10_000) }, cfg);
+    expect(r.state).toEqual({ tag: 'Embers', emberSince: t0, players: 0, unreachableSince: at(10_000) });
+    expect(r.commands).toEqual([]);
+  });
+
+  it('a repeated Unreachable does not reset unreachableSince (invariant 7)', () => {
+    const unreachable: SessionState = { tag: 'Embers', emberSince: t0, players: 0, unreachableSince: at(10_000) };
+    const r = reduce(unreachable, { tag: 'Unreachable', at: at(20_000) }, cfg);
+    expect(r.state).toEqual(unreachable);
+    expect(r.commands).toEqual([]);
+  });
+
+  it('PlayersObserved(0) while unreachable clears unreachableSince and resumes the idle countdown', () => {
+    const unreachable: SessionState = { tag: 'Embers', emberSince: t0, players: 0, unreachableSince: at(10_000) };
+    const r = reduce(unreachable, { tag: 'PlayersObserved', count: 0, at: at(20_000) }, cfg);
+    expect(r.state).toEqual({ tag: 'Embers', emberSince: t0, players: 0 }); // no unreachableSince, emberSince intact
+    expect(r.commands).toEqual([]);
+  });
+
+  it('the idle path is suspended while unreachable (no doomed SaveAndShutdown, invariant 8)', () => {
+    // emberSince far in the past so the idle grace WOULD have fired if it were not suspended.
+    const unreachable: SessionState = { tag: 'Embers', emberSince: t0, players: 0, unreachableSince: at(10_000) };
+    const r = reduce(unreachable, { tag: 'Tick', at: at(10_000 + cfg.unreachableGraceMs - 1) }, cfg);
+    expect(r.state).toEqual(unreachable);
+    expect(r.commands).toEqual([]);
+  });
+
+  it('Tick past the unreachable grace -> Dark, forced power off, NO save', () => {
+    const unreachable: SessionState = { tag: 'Embers', emberSince: t0, players: 0, unreachableSince: at(10_000) };
+    const r = reduce(unreachable, { tag: 'Tick', at: at(10_000 + cfg.unreachableGraceMs) }, cfg);
+    expect(r.state).toEqual({ tag: 'Dark' });
+    expect(r.commands).toEqual([
+      { tag: 'PowerOff', forced: true },
+      { tag: 'Notify', notification: { tag: 'Error', message: 'server unreachable' } },
+      stateChanged('Embers', 'Dark'),
+    ]);
+    expect(r.commands).not.toContainEqual(expect.objectContaining({ tag: 'SaveAndShutdown' }));
+  });
 });
 
 describe('reduce — Dousing', () => {
@@ -209,7 +294,9 @@ describe('reduce — invariants', () => {
     { tag: 'Dark' },
     { tag: 'Kindling', since: t0 },
     { tag: 'Lit', players: 2, lastSeenActive: t0 },
+    { tag: 'Lit', players: 2, lastSeenActive: t0, unreachableSince: t0 },
     { tag: 'Embers', emberSince: t0, players: 0 },
+    { tag: 'Embers', emberSince: t0, players: 0, unreachableSince: t0 },
     { tag: 'Dousing', since: t0, reason: 'operator' },
   ];
   const sampleEvents: SessionEvent[] = [
@@ -219,6 +306,7 @@ describe('reduce — invariants', () => {
     { tag: 'PoweredOff', at: at(1000) },
     { tag: 'PlayersObserved', count: 0, at: at(1000) },
     { tag: 'PlayersObserved', count: 3, at: at(1000) },
+    { tag: 'Unreachable', at: at(1000) },
     { tag: 'Tick', at: at(10_000_000) }, // far future: triggers every timeout/grace
   ];
 

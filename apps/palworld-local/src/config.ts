@@ -21,6 +21,7 @@ const EnvSchema = z.object({
   EMBER_GRACE_MS: z.coerce.number().int().positive().default(600_000),
   KINDLE_TIMEOUT_MS: z.coerce.number().int().positive().default(600_000),
   DOUSING_TIMEOUT_MS: z.coerce.number().int().positive().default(120_000),
+  UNREACHABLE_GRACE_MS: z.coerce.number().int().positive().default(120_000),
   GRACE_SECONDS: z.coerce.number().int().nonnegative().default(30),
 });
 
@@ -69,6 +70,7 @@ export function loadConfig(env: Record<string, string | undefined>): AppConfig {
     emberGraceMs: e.EMBER_GRACE_MS,
     kindleTimeoutMs: e.KINDLE_TIMEOUT_MS,
     dousingTimeoutMs: e.DOUSING_TIMEOUT_MS,
+    unreachableGraceMs: e.UNREACHABLE_GRACE_MS,
     defaultGraceSeconds: e.GRACE_SECONDS,
   };
 

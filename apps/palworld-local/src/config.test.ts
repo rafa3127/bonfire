@@ -24,6 +24,7 @@ describe('loadConfig', () => {
       emberGraceMs: 600_000,
       kindleTimeoutMs: 600_000,
       dousingTimeoutMs: 120_000,
+      unreachableGraceMs: 120_000,
       defaultGraceSeconds: 30,
     });
     expect(config.pollIntervalMs).toBe(30_000);
@@ -35,6 +36,7 @@ describe('loadConfig', () => {
       ADMIN_PASSWORD: 'pw',
       GAME_PORT: '9999',
       EMBER_GRACE_MS: '120000',
+      UNREACHABLE_GRACE_MS: '45000',
       PLAYERS: '4',
       CONTAINER_NAME: 'pal-test',
     });
@@ -42,6 +44,7 @@ describe('loadConfig', () => {
     expect(config.spec.ports[0]).toEqual({ port: 9999, protocol: 'udp' });
     expect(config.spec.env.PLAYERS).toBe('4');
     expect(config.session.emberGraceMs).toBe(120_000);
+    expect(config.session.unreachableGraceMs).toBe(45_000);
   });
 
   it('throws when ADMIN_PASSWORD is missing', () => {

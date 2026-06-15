@@ -19,6 +19,17 @@ const stateChanged = (from: SessionState['tag'], to: SessionState['tag']): Sessi
   notify({ tag: 'StateChanged', from, to });
 const keep = (state: SessionState): ReduceResult => ({ state, commands: [] });
 
+// Sustained unreachability (Lit/Embers): a clean save is impossible against a dead server, so we
+// go straight to Dark with a forced PowerOff. Source: docs/03-domain-spec.md (invariants 7-8) + ADR 0005.
+const forcedUnreachableShutdown = (from: 'Lit' | 'Embers'): ReduceResult => ({
+  state: { tag: 'Dark' },
+  commands: [
+    { tag: 'PowerOff', forced: true },
+    notify({ tag: 'Error', message: 'server unreachable' }),
+    stateChanged(from, 'Dark'),
+  ],
+});
+
 // Unreachable: the state switch is exhaustive. Guards against a future state variant being added
 // without a handler — a compile error here, never a runtime path (so totality holds). The whole
 // function is ignored so it doesn't count as an uncovered function under the 100% gate.
@@ -105,11 +116,27 @@ function reduceLit(state: StateOf<'Lit'>, event: SessionEvent, cfg: SessionConfi
           commands: [stateChanged('Lit', 'Embers')],
         };
       }
-      // StayLit: refresh activity; only announce a player count that actually changed.
+      // StayLit: refresh activity (clears unreachableSince) and announce only a changed count.
       const commands: SessionCommand[] =
         event.count === state.players ? [] : [notify({ tag: 'PlayersUpdate', count: event.count })];
       return { state: { tag: 'Lit', players: event.count, lastSeenActive: event.at }, commands };
     }
+    case 'Unreachable':
+      // Start the countdown on the first miss; a repeated Unreachable does not reset it (invariant 7).
+      return state.unreachableSince === undefined
+        ? {
+            state: { tag: 'Lit', players: state.players, lastSeenActive: state.lastSeenActive, unreachableSince: event.at },
+            commands: [],
+          }
+        : keep(state);
+    case 'Tick':
+      if (
+        state.unreachableSince !== undefined &&
+        event.at.getTime() - state.unreachableSince.getTime() >= cfg.unreachableGraceMs
+      ) {
+        return forcedUnreachableShutdown('Lit');
+      }
+      return keep(state); // players present, or still within the unreachable grace
     case 'Rest':
       return {
         state: { tag: 'Dousing', since: event.at, reason: 'operator' },
@@ -120,7 +147,7 @@ function reduceLit(state: StateOf<'Lit'>, event: SessionEvent, cfg: SessionConfi
         ],
       };
     default:
-      return keep(state); // Tick is a no-op while there are players
+      return keep(state);
   }
 }
 
@@ -128,14 +155,31 @@ function reduceEmbers(state: StateOf<'Embers'>, event: SessionEvent, cfg: Sessio
   switch (event.tag) {
     case 'PlayersObserved':
       if (event.count > 0) {
-        // Reignite: someone came back before the grace expired.
+        // Reignite: someone came back before the grace expired (clears unreachableSince).
         return {
           state: { tag: 'Lit', players: event.count, lastSeenActive: event.at },
           commands: [stateChanged('Embers', 'Lit'), notify({ tag: 'PlayersUpdate', count: event.count })],
         };
       }
-      return keep(state); // still 0 players: keep counting, emberSince is NOT reset (invariant 4)
+      // Still 0 players, but the server answered -> reachable: keep counting (emberSince NOT reset,
+      // invariant 4) and clear unreachableSince by rebuilding the state without it.
+      return keep({ tag: 'Embers', emberSince: state.emberSince, players: 0 });
+    case 'Unreachable':
+      // Start the countdown on the first miss; a repeated Unreachable does not reset it (invariant 7).
+      return state.unreachableSince === undefined
+        ? {
+            state: { tag: 'Embers', emberSince: state.emberSince, players: 0, unreachableSince: event.at },
+            commands: [],
+          }
+        : keep(state);
     case 'Tick': {
+      // The unreachable check takes priority: while unreachable the idle path is suspended so we
+      // never emit a doomed SaveAndShutdown (invariant 8).
+      if (state.unreachableSince !== undefined) {
+        return event.at.getTime() - state.unreachableSince.getTime() >= cfg.unreachableGraceMs
+          ? forcedUnreachableShutdown('Embers')
+          : keep(state);
+      }
       const decision = evaluateActivity({
         state,
         playerCount: 0,

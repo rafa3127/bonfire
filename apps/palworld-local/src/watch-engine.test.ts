@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { SessionConfig } from '@bonfire/core';
+import type { GameServerPort, SessionConfig } from '@bonfire/core';
 import { FakeComms, FakeCompute, FakeGameServer } from '@bonfire/test-support';
 import { WatchEngine } from './watch-engine.js';
 
@@ -7,6 +7,7 @@ const cfg: SessionConfig = {
   emberGraceMs: 300_000,
   kindleTimeoutMs: 120_000,
   dousingTimeoutMs: 60_000,
+  unreachableGraceMs: 90_000,
   defaultGraceSeconds: 30,
 };
 const spec = { name: 'palworld', image: 'img:latest', env: {}, ports: [], volumes: [] };
@@ -99,5 +100,48 @@ describe('WatchEngine', () => {
     await engine.dispatch({ tag: 'Rest', at: at(2_000) });
     expect(engine.currentState).toMatchObject({ tag: 'Dousing', reason: 'operator' });
     expect(game.calls.saveAndShutdown).toEqual([{ graceSeconds: cfg.defaultGraceSeconds }]);
+  });
+
+  it('forces a power-off when the server is unreachable past the grace, without a save', async () => {
+    const { engine, game, comms } = makeEngine();
+    await engine.dispatch({ tag: 'Kindle', at: at(0) });
+    game.setPlayers([{ name: 'Ash' }]);
+    await engine.poll(at(1_000));
+    expect(engine.currentState.tag).toBe('Lit');
+
+    // the game REST stops answering mid-session
+    game.setReachable(false);
+    await engine.poll(at(2_000)); // arms the unreachable countdown
+    expect(engine.currentState).toMatchObject({ tag: 'Lit' });
+
+    await engine.poll(at(2_000 + cfg.unreachableGraceMs - 1)); // still within grace
+    expect(engine.currentState.tag).toBe('Lit');
+
+    await engine.poll(at(2_000 + cfg.unreachableGraceMs)); // grace elapses -> forced power-off -> Dark
+    expect(engine.currentState.tag).toBe('Dark');
+    expect(game.calls.saveAndShutdown).toEqual([]); // never tries to save a dead server (invariant 8)
+    expect(comms.notifications).toContainEqual({ tag: 'Error', message: 'server unreachable' });
+  });
+
+  it('survives a thrown port call and surfaces it (the loop never dies)', async () => {
+    const compute = new FakeCompute();
+    const comms = new FakeComms();
+    const throwingGame: GameServerPort = {
+      async status() {
+        throw new Error('boom');
+      },
+      async getActivePlayers() {
+        throw new Error('boom');
+      },
+      async saveAndShutdown() {
+        throw new Error('boom');
+      },
+    };
+    const engine = new WatchEngine({ compute, game: throwingGame, comms }, cfg, spec);
+    await engine.dispatch({ tag: 'Kindle', at: at(0) }); // Kindling (game not touched yet)
+
+    await expect(engine.poll(at(1_000))).resolves.toBeUndefined(); // status() throws -> caught
+    expect(engine.currentState.tag).toBe('Kindling'); // still alive, unchanged
+    expect(comms.notifications).toContainEqual({ tag: 'Error', message: 'boom' });
   });
 });
