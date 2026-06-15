@@ -61,6 +61,16 @@ importers:
         specifier: ^4.0.0
         version: 4.0.12
 
+  packages/adapters/archive-local:
+    dependencies:
+      '@bonfire/core':
+        specifier: workspace:*
+        version: link:../../core
+    devDependencies:
+      '@bonfire/test-support':
+        specifier: workspace:*
+        version: link:../../test-support
+
   packages/adapters/comms-console:
     dependencies:
       '@bonfire/core':

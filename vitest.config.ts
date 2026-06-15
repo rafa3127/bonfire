@@ -19,6 +19,7 @@ export default defineConfig({
         'packages/adapters/compute-docker/src/mapping.ts', // pure shape logic; docker-compute.ts is I/O (integration)
         'packages/adapters/game-palworld/src/parse.ts',
         'packages/adapters/game-palworld/src/palworld-server.ts', // injectable HTTP -> unit-testable
+        'packages/adapters/archive-local/src/**/*.ts', // filesystem archive: real I/O but unit-testable (temp dir)
       ],
       exclude: [
         '**/*.test.ts',
