@@ -8,6 +8,9 @@ dist/
 # tests
 coverage/
 
+# local hibernation archives (cold storage for hibernate/wake)
+.bonfire/
+
 # env / secrets
 .env
 .env.*

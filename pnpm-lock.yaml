@@ -32,6 +32,9 @@ importers:
 
   apps/palworld-local:
     dependencies:
+      '@bonfire/archive-local':
+        specifier: workspace:*
+        version: link:../../packages/adapters/archive-local
       '@bonfire/comms-console':
         specifier: workspace:*
         version: link:../../packages/adapters/comms-console

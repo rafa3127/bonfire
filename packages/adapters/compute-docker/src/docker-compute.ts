@@ -46,8 +46,13 @@ export class DockerCompute implements ComputePort {
 
   async destroy(handle: ComputeHandle): Promise<void> {
     const container = this.docker.getContainer(handle.id);
-    const volumes = await this.namedVolumes(container);
-    await container.remove({ force: true });
+    let volumes: string[] = [];
+    try {
+      volumes = await this.namedVolumes(container);
+      await container.remove({ force: true });
+    } catch (err) {
+      if (!statusIn(err, [404])) throw err; // idempotent: already gone
+    }
     for (const name of volumes) {
       try {
         await this.docker.getVolume(name).remove();

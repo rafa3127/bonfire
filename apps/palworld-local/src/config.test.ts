@@ -29,6 +29,7 @@ describe('loadConfig', () => {
     });
     expect(config.pollIntervalMs).toBe(30_000);
     expect(config.game).toEqual({ host: '127.0.0.1', rconPort: 25575, restPort: 8212, adminPassword: 'secret' });
+    expect(config.archiveDir).toBe('.bonfire/archives');
   });
 
   it('coerces numeric env strings and applies overrides', () => {

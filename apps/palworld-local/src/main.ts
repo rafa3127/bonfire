@@ -6,7 +6,8 @@
 import { Command } from 'commander';
 import { ConsoleComms } from '@bonfire/comms-console';
 import { DockerCompute } from '@bonfire/compute-docker';
-import type { CommunicationPort } from '@bonfire/core';
+import { LocalArchive } from '@bonfire/archive-local';
+import { hibernate, wake, type CommunicationPort, type HibernationPorts } from '@bonfire/core';
 import { loadConfig } from './config.js';
 import { createGameServer } from './game-wiring.js';
 import { runWatch } from './run-watch.js';
@@ -21,6 +22,28 @@ function buildSession(): { engine: WatchEngine; comms: ConsoleComms; pollInterva
     config.spec,
   );
   return { engine, comms, pollIntervalMs: config.pollIntervalMs };
+}
+
+// One-shot operator ops (hibernate/wake/destroy). With no persisted session state yet, the local CLI
+// reconstructs the compute handle from the deterministic container name (spec.name); the cloud will
+// persist a RuntimeContext instead (Milestone 5). The archive id is the same logical name.
+function buildOps(): {
+  ports: HibernationPorts;
+  spec: ReturnType<typeof loadConfig>['spec'];
+  archiveId: string;
+  graceSeconds: number;
+} {
+  const config = loadConfig(process.env);
+  return {
+    ports: {
+      compute: new DockerCompute(),
+      game: createGameServer(config.game),
+      archive: new LocalArchive(config.archiveDir),
+    },
+    spec: config.spec,
+    archiveId: config.spec.name,
+    graceSeconds: config.session.defaultGraceSeconds,
+  };
 }
 
 // Concurrently consume operator commands typed into the running session (kindle/rest/status/who).
@@ -65,6 +88,36 @@ program
     const { engine, comms, pollIntervalMs } = buildSession();
     void consumeInbound(engine, comms);
     await runWatch(engine, { pollIntervalMs });
+  });
+
+program
+  .command('hibernate')
+  .argument('<game>', 'game to hibernate (e.g. palworld)')
+  .description('Save, archive the world to cold storage, then destroy the compute (near-zero idle cost)')
+  .action(async () => {
+    const { ports, spec, archiveId, graceSeconds } = buildOps();
+    await hibernate(ports, { spec, handle: { id: spec.name } }, { archiveId, graceSeconds });
+    process.stdout.write(`Hibernated '${spec.name}' -> archive '${archiveId}'; compute destroyed.\n`);
+  });
+
+program
+  .command('wake')
+  .argument('<game>', 'game to wake (e.g. palworld)')
+  .description('Recreate the compute, restore the world from the archive, and power on')
+  .action(async () => {
+    const { ports, spec, archiveId } = buildOps();
+    await wake(ports, { spec }, { archiveId });
+    process.stdout.write(`Woke '${spec.name}' from archive '${archiveId}'; powered on.\n`);
+  });
+
+program
+  .command('destroy')
+  .argument('<game>', 'game to destroy (e.g. palworld)')
+  .description('Delete the compute and its disk outright, with no archive (dev teardown / nuke)')
+  .action(async () => {
+    const { ports, spec } = buildOps();
+    await ports.compute.destroy({ id: spec.name });
+    process.stdout.write(`Destroyed '${spec.name}' (compute + disk).\n`);
   });
 
 await program.parseAsync(process.argv);

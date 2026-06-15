@@ -23,6 +23,7 @@ const EnvSchema = z.object({
   DOUSING_TIMEOUT_MS: z.coerce.number().int().positive().default(120_000),
   UNREACHABLE_GRACE_MS: z.coerce.number().int().positive().default(120_000),
   GRACE_SECONDS: z.coerce.number().int().nonnegative().default(30),
+  ARCHIVE_DIR: z.string().default('.bonfire/archives'), // cold-storage dir for hibernate/wake (ADR 0006)
 });
 
 export interface GameConnection {
@@ -37,6 +38,7 @@ export interface AppConfig {
   session: SessionConfig;
   pollIntervalMs: number;
   game: GameConnection;
+  archiveDir: string; // where hibernate/wake store the cold archive
 }
 
 export function loadConfig(env: Record<string, string | undefined>): AppConfig {
@@ -79,5 +81,6 @@ export function loadConfig(env: Record<string, string | undefined>): AppConfig {
     session,
     pollIntervalMs: e.POLL_INTERVAL_MS,
     game: { host: e.HOST, rconPort: e.RCON_PORT, restPort: e.REST_PORT, adminPassword: e.ADMIN_PASSWORD },
+    archiveDir: e.ARCHIVE_DIR,
   };
 }
