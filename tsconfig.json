@@ -8,6 +8,7 @@
     { "path": "packages/adapters/game-palworld" },
     { "path": "packages/adapters/comms-console" },
     { "path": "packages/adapters/archive-local" },
+    { "path": "packages/adapters/archive-gcs" },
     { "path": "apps/palworld-local" }
   ]
 }
