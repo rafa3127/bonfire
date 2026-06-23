@@ -10,6 +10,7 @@ export interface FakeComputeOptions {
 export class FakeCompute implements ComputePort {
   private readonly resources = new Map<string, ComputeState>();
   private readonly saves = new Map<string, Uint8Array[]>(); // in-memory durable state per handle
+  private readonly addresses = new Map<string, string>(); // reachable address once Running (per handle)
   private seq = 0;
   private readonly health: 'starting' | 'healthy' | 'unhealthy';
 
@@ -32,13 +33,21 @@ export class FakeCompute implements ComputePort {
     this.seq += 1;
     const id = `fake-${this.seq}`;
     this.resources.set(id, { tag: 'Stopped' });
+    const port = spec.ports[0];
+    if (port !== undefined) this.addresses.set(id, `localhost:${port.hostPort ?? port.port}`);
     return { id };
   }
 
   async powerOn(handle: ComputeHandle): Promise<void> {
     this.calls.powerOn.push(handle.id);
     this.ensureKnown(handle.id, 'powerOn');
-    this.resources.set(handle.id, { tag: 'Running', health: this.health });
+    const address = this.addresses.get(handle.id);
+    this.resources.set(
+      handle.id,
+      address === undefined
+        ? { tag: 'Running', health: this.health }
+        : { tag: 'Running', health: this.health, address },
+    );
   }
 
   async powerOff(handle: ComputeHandle, opts?: { forced?: boolean }): Promise<void> {

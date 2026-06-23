@@ -38,6 +38,19 @@ describe('FakeCompute', () => {
     expect(await compute.getState(handle)).toEqual({ tag: 'Running', health: 'starting' });
   });
 
+  it('surfaces an address on Running derived from the first published port', async () => {
+    const compute = new FakeCompute();
+    const handle = await compute.provision({
+      name: 'p',
+      image: 'i',
+      env: {},
+      ports: [{ port: 8211, protocol: 'udp' }],
+      volumes: [],
+    });
+    await compute.powerOn(handle);
+    expect(await compute.getState(handle)).toEqual({ tag: 'Running', health: 'healthy', address: 'localhost:8211' });
+  });
+
   it('gives each provision a distinct handle', async () => {
     const compute = new FakeCompute();
     const a = await compute.provision({ name: 'p', image: 'i', env: {}, ports: [], volumes: [] });

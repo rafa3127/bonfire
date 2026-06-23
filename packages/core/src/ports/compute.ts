@@ -38,7 +38,11 @@ export type ComputeState =
   | { tag: 'Absent' }
   | { tag: 'Stopped' }
   | { tag: 'Starting' }
-  | { tag: 'Running'; health: 'starting' | 'healthy' | 'unhealthy' }
+  // `address` is where the running workload is reachable (e.g. 'host:port'). Optional: a backend may
+  // not expose one, and it is only meaningful while Running. It is the source of truth for the server
+  // address — surfaced here (not returned by powerOn/wake) because the address can change on every
+  // power-on (a stopped cloud VM gets a new ephemeral IP on start), so it is observable state. ADR 0008.
+  | { tag: 'Running'; health: 'starting' | 'healthy' | 'unhealthy'; address?: string }
   | { tag: 'Failed'; reason: string };
 
 export interface ComputePort {

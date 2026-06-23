@@ -57,6 +57,14 @@ describe('toComputeState', () => {
     expect(toComputeState(inspect({ Status: 'running' }))).toEqual({ tag: 'Running', health: 'healthy' });
   });
 
+  it('attaches the address to Running when one is provided', () => {
+    expect(toComputeState(inspect({ Status: 'running' }), 'localhost:8211')).toEqual({
+      tag: 'Running',
+      health: 'healthy',
+      address: 'localhost:8211',
+    });
+  });
+
   it('created / paused / removing map to Stopped', () => {
     for (const Status of ['created', 'paused', 'removing']) {
       expect(toComputeState(inspect({ Status }))).toEqual({ tag: 'Stopped' });

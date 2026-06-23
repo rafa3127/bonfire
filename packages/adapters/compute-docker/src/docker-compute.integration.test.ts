@@ -12,7 +12,14 @@ const NAME = 'bonfire-contract-compute';
 const IMAGE = 'nginx:alpine';
 const docker = new Docker();
 
-const spec: ComputeSpec = { name: NAME, image: IMAGE, env: {}, ports: [], volumes: [] };
+// Publishes a port so the contract can verify the surfaced address (ADR 0008). nginx listens on 80.
+const spec: ComputeSpec = {
+  name: NAME,
+  image: IMAGE,
+  env: {},
+  ports: [{ port: 80, protocol: 'tcp' }],
+  volumes: [],
+};
 
 async function removeIfExists(): Promise<void> {
   try {

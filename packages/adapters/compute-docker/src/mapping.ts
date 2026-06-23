@@ -52,11 +52,16 @@ export interface InspectLike {
   };
 }
 
-export function toComputeState(inspect: InspectLike): ComputeState {
+// `address` (e.g. 'localhost:8211') is extracted from the running container's port bindings by the
+// I/O layer (docker-compute.ts) and passed in here — kept out of this pure mapping so it stays a
+// trivial, fully-covered shape function. Only attached when Running.
+export function toComputeState(inspect: InspectLike, address?: string): ComputeState {
   const { Status, ExitCode, Error: stateError, Health } = inspect.State;
   switch (Status) {
-    case 'running':
-      return { tag: 'Running', health: mapHealth(Health?.Status) };
+    case 'running': {
+      const health = mapHealth(Health?.Status);
+      return address === undefined ? { tag: 'Running', health } : { tag: 'Running', health, address };
+    }
     case 'restarting':
       return { tag: 'Starting' };
     case 'created':

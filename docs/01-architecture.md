@@ -54,7 +54,10 @@ export type ComputeState =
   | { tag: 'Absent' }
   | { tag: 'Stopped' }
   | { tag: 'Starting' }
-  | { tag: 'Running'; health: 'starting' | 'healthy' | 'unhealthy' }
+  // `address` (e.g. 'host:port'): where the running workload is reachable. Optional, Running-only,
+  // observable source of truth for the server address — the address can change on every power-on
+  // (a stopped cloud VM gets a new ephemeral IP), so it is state, not a return value. ADR 0008.
+  | { tag: 'Running'; health: 'starting' | 'healthy' | 'unhealthy'; address?: string }
   | { tag: 'Failed'; reason: string };
 
 // ---------- GameServerPort ----------

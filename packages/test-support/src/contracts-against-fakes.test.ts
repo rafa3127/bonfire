@@ -4,7 +4,10 @@
 import { archiveContract, commsContract, computeContract, gameContract } from './contracts/index.js';
 import { FakeArchive, FakeComms, FakeCompute, FakeGameServer } from './fakes/index.js';
 
-computeContract('FakeCompute', () => new FakeCompute());
+computeContract('FakeCompute', () => new FakeCompute(), {
+  // a published port so the address assertion runs in the unit suite too
+  spec: { name: 'fake', image: 'img:latest', env: {}, ports: [{ port: 8211, protocol: 'udp' }], volumes: [] },
+});
 
 gameContract('FakeGameServer', () => {
   const game = new FakeGameServer();

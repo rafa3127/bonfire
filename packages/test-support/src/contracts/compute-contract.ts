@@ -47,6 +47,16 @@ export function computeContract(
       expect((await compute.getState(handle)).tag).not.toBe('Running');
     });
 
+    it('surfaces an address on Running when the spec publishes a port (ADR 0008)', async () => {
+      if (spec.ports.length === 0) return; // no published port -> no address to surface
+      const compute = await makeSubject();
+      const handle = await compute.provision(spec);
+      await compute.powerOn(handle);
+      const state = await compute.getState(handle);
+      expect(state.tag).toBe('Running');
+      if (state.tag === 'Running') expect(typeof state.address).toBe('string');
+    });
+
     it('destroy removes the resource (getState -> Absent)', async () => {
       const compute = await makeSubject();
       const handle = await compute.provision(spec);

@@ -37,7 +37,8 @@ export class DockerCompute implements ComputePort {
 
   async getState(handle: ComputeHandle): Promise<ComputeState> {
     try {
-      return toComputeState(await this.docker.getContainer(handle.id).inspect());
+      const info = await this.docker.getContainer(handle.id).inspect();
+      return toComputeState(info, hostAddress(info));
     } catch (err) {
       if (statusIn(err, [404])) return { tag: 'Absent' };
       throw err;
@@ -93,6 +94,18 @@ export class DockerCompute implements ComputePort {
       .filter((m) => m.Type === 'volume' && typeof m.Name === 'string')
       .map((m) => m.Name as string);
   }
+}
+
+// The reachable address of a running container: 'localhost:<first published host port>'. Reads the
+// inspect's port bindings; undefined when nothing is published. Lives in the I/O layer (like the
+// Mounts parsing above), verified by the integration contract rather than the unit gate.
+function hostAddress(info: Docker.ContainerInspectInfo): string | undefined {
+  const ports = info.NetworkSettings?.Ports ?? {};
+  for (const bindings of Object.values(ports)) {
+    const hostPort = bindings?.[0]?.HostPort;
+    if (hostPort) return `localhost:${hostPort}`;
+  }
+  return undefined;
 }
 
 function statusIn(err: unknown, codes: number[]): boolean {
