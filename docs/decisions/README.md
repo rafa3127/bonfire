@@ -16,3 +16,4 @@ When a decision is superseded, add a new ADR and set the old one's `status` to `
 | [0005](0005-failure-handling.md) | Failure handling: unreachable grace in domain, port-failure resilience in shell (refines 0004) | accepted |
 | [0006](0006-decoupled-persistence-archive-port.md) | Decoupled state persistence: ArchivePort + hibernate/wake use-cases (refines 0002) | accepted |
 | [0007](0007-cloud-topology-and-lifecycle-control-surface.md) | Cloud topology and the lifecycle control surface (refines 0002, 0006) | accepted |
+| [0008](0008-cloud-runtime-topology-and-control-plane.md) | Cloud runtime topology and the two-plane control plane (refines 0006, 0007) | accepted |
