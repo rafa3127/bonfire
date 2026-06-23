@@ -1,0 +1,25 @@
+{
+  "name": "@bonfire/compute-gce",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "scripts": {
+    "build": "tsc -b",
+    "clean": "tsc -b --clean"
+  },
+  "dependencies": {
+    "@bonfire/core": "workspace:*",
+    "@google-cloud/compute": "^4.0.0"
+  },
+  "devDependencies": {
+    "@bonfire/test-support": "workspace:*"
+  }
+}
