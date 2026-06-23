@@ -40,10 +40,14 @@ image baking. Baking would also add a build pipeline to maintain and diverge `Co
 its Docker meaning. If image-pull latency ever matters, the saving is known to be marginal.
 
 ### D2 — Persistence mechanics: separate data disk, whole-volume archive, self-healing boot (resolves 0007-d)
-- **Disk layout.** The durable world lives on a **separate data disk**; the game binaries live on the
-  (ephemeral) boot disk. This keeps `GceCompute` game-agnostic: it exports/imports/destroys "the data
-  disk"; *what* is on it is `ComputeSpec.volumes` / image setup, not adapter knowledge. The separate
-  disk is also what makes it detachable for the ephemeral-reader case below.
+- **Disk layout.** A **separate data disk** holds the game install — **both the binaries and the
+  world** (exactly what the Docker named volume holds today); the **boot disk is COS only** (small,
+  ephemeral, recreated on each provision). This keeps `GceCompute` game-agnostic: it
+  exports/imports/destroys "the data disk"; *what* is on it is `ComputeSpec.volumes` / image setup, not
+  adapter knowledge. The separate disk is also what makes it detachable for the ephemeral-reader case
+  below. (Sizing is deployment config: the data disk must fit the binaries + world.) A future
+  world-only archive would move the binaries out of the archived set; the self-healing boot below makes
+  that a one-line toggle — see archive granularity.
 - **First-cut archive granularity: the whole data volume** (binaries + world) to **GCS, Standard or
   Nearline** class. Because `hibernate`/`wake` is the *common* cycle (not rare), `wake` latency is what
   the player waits on. Restoring ~8 GB from same-region GCS (~5 min, predictable) beats re-running
