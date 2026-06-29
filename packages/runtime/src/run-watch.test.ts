@@ -27,6 +27,18 @@ describe('runWatch', () => {
     expect(sleeps).toEqual([1000, 1000]);
   });
 
+  it('falls back to the real-clock defaults when now/sleep/shouldContinue are omitted', async () => {
+    // With no options, the loop uses its real-clock defaults (now=new Date, real sleep,
+    // shouldContinue=always-true). We let poll throw on the very first call so the loop exits
+    // before any real sleep happens — this exercises the default wiring without real timers.
+    const target: Pollable = {
+      poll: async () => {
+        throw new Error('first-poll-stop');
+      },
+    };
+    await expect(runWatch(target, { pollIntervalMs: 1 })).rejects.toThrow('first-poll-stop');
+  });
+
   it('does not poll when shouldContinue is false from the start', async () => {
     let polled = false;
     const target: Pollable = {

@@ -15,6 +15,7 @@ export default defineConfig({
       all: true, // measure listed files even if no test imports them (an untested file must fail, not vanish)
       include: [
         'packages/core/src/**/*.ts',
+        'packages/runtime/src/**/*.ts', // port-agnostic watch runtime (WatchEngine + runWatch); clock injected -> unit-testable
         'packages/adapters/comms-console/src/**/*.ts',
         'packages/adapters/compute-docker/src/mapping.ts', // pure shape logic; docker-compute.ts is I/O (integration)
         'packages/adapters/compute-gce/src/mapping.ts', // pure status mapping; gce-compute.ts is I/O (integration)

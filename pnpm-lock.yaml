@@ -68,6 +68,9 @@ importers:
       '@bonfire/game-palworld':
         specifier: workspace:*
         version: link:../../packages/adapters/game-palworld
+      '@bonfire/runtime':
+        specifier: workspace:*
+        version: link:../../packages/runtime
       '@bonfire/test-support':
         specifier: workspace:*
         version: link:../../packages/test-support
@@ -164,6 +167,16 @@ importers:
         version: link:../../test-support
 
   packages/core: {}
+
+  packages/runtime:
+    dependencies:
+      '@bonfire/core':
+        specifier: workspace:*
+        version: link:../core
+    devDependencies:
+      '@bonfire/test-support':
+        specifier: workspace:*
+        version: link:../test-support
 
   packages/test-support:
     dependencies:

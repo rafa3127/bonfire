@@ -39,9 +39,7 @@ export class WatchEngine {
   // after a forced PowerOff), updating state + runtime context.
   async dispatch(event: SessionEvent): Promise<void> {
     const queue: SessionEvent[] = [event];
-    while (queue.length > 0) {
-      const next = queue.shift();
-      if (next === undefined) break;
+    for (let next = queue.shift(); next !== undefined; next = queue.shift()) {
       const { state, commands } = reduce(this.state, next, this.cfg);
       this.state = state;
       this.ctx = await executeCommands(commands, this.ports, this.ctx);
@@ -92,6 +90,9 @@ export class WatchEngine {
       }
       case 'Dousing': {
         // Clean shutdown completes when the container has actually stopped on its own.
+        // Dousing is only ever entered after Kindle has provisioned a handle, so ctx.handle is
+        // always present here; the Absent fallback exists only to satisfy the type.
+        /* v8 ignore next 3 */
         const computeState = this.ctx.handle
           ? await this.ports.compute.getState(this.ctx.handle)
           : ({ tag: 'Absent' } as const);

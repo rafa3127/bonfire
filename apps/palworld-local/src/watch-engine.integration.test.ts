@@ -10,7 +10,7 @@ import type { ComputeSpec, SessionConfig } from '@bonfire/core';
 import { FakeComms, FakeGameServer } from '@bonfire/test-support';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { DockerCompute } from '@bonfire/compute-docker';
-import { WatchEngine } from './watch-engine.js';
+import { WatchEngine } from '@bonfire/runtime';
 
 const NAME = 'bonfire-it-unreachable';
 const IMAGE = 'nginx:alpine';

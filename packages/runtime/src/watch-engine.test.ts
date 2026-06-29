@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { GameServerPort, SessionConfig } from '@bonfire/core';
+import type { CommunicationPort, GameServerPort, SessionConfig } from '@bonfire/core';
 import { FakeComms, FakeCompute, FakeGameServer } from '@bonfire/test-support';
 import { WatchEngine } from './watch-engine.js';
 
@@ -123,6 +123,45 @@ describe('WatchEngine', () => {
     expect(comms.notifications).toContainEqual({ tag: 'Error', message: 'server unreachable' });
   });
 
+  it('does nothing when polled while Dark (nothing to observe yet)', async () => {
+    const { engine, compute } = makeEngine();
+    await engine.poll(at(0));
+    expect(engine.currentState.tag).toBe('Dark');
+    expect(compute.calls.getState).toEqual([]); // never probed the world while Dark
+  });
+
+  it('keeps polling even when the error sink itself throws (resilience is total)', async () => {
+    const compute = new FakeCompute();
+    const throwingGame: GameServerPort = {
+      async status() {
+        throw new Error('boom');
+      },
+      async getActivePlayers() {
+        throw new Error('boom');
+      },
+      async saveAndShutdown() {
+        throw new Error('boom');
+      },
+    };
+    // A comms sink that fails on the Error notification but lets the kindle StateChanged through,
+    // so the engine reaches a watching state and then hits the failing sink during poll().
+    const brittleComms: CommunicationPort = {
+      // eslint-disable-next-line require-yield
+      async *receiveCommands() {
+        return;
+      },
+      async notify(notification) {
+        if (notification.tag === 'Error') throw new Error('sink down');
+      },
+    };
+    const engine = new WatchEngine({ compute, game: throwingGame, comms: brittleComms }, cfg, spec);
+    await engine.dispatch({ tag: 'Kindle', at: at(0) });
+
+    // status() throws -> notifyError -> comms.notify throws too -> both swallowed, loop survives.
+    await expect(engine.poll(at(1_000))).resolves.toBeUndefined();
+    expect(engine.currentState.tag).toBe('Kindling');
+  });
+
   it('survives a thrown port call and surfaces it (the loop never dies)', async () => {
     const compute = new FakeCompute();
     const comms = new FakeComms();
@@ -143,5 +182,37 @@ describe('WatchEngine', () => {
     await expect(engine.poll(at(1_000))).resolves.toBeUndefined(); // status() throws -> caught
     expect(engine.currentState.tag).toBe('Kindling'); // still alive, unchanged
     expect(comms.notifications).toContainEqual({ tag: 'Error', message: 'boom' });
+  });
+
+  it('stringifies a non-Error throw when surfacing it', async () => {
+    const compute = new FakeCompute();
+    const comms = new FakeComms();
+    const oddGame: GameServerPort = {
+      async status() {
+        throw 'plain string failure';
+      },
+      async getActivePlayers() {
+        return [];
+      },
+      async saveAndShutdown() {},
+    };
+    const engine = new WatchEngine({ compute, game: oddGame, comms }, cfg, spec);
+    await engine.dispatch({ tag: 'Kindle', at: at(0) });
+
+    await engine.poll(at(1_000));
+    expect(comms.notifications).toContainEqual({ tag: 'Error', message: 'plain string failure' });
+  });
+
+  it('stays in Dousing while the container is still shutting down (not yet stopped)', async () => {
+    const { engine, game } = makeEngine();
+    await engine.dispatch({ tag: 'Kindle', at: at(0) });
+    game.setPlayers([{ name: 'Ash' }]);
+    await engine.poll(at(1_000)); // LIT
+    await engine.dispatch({ tag: 'Rest', at: at(2_000) }); // -> Dousing (operator)
+    expect(engine.currentState.tag).toBe('Dousing');
+
+    // The container has NOT stopped yet (still Running): the poll observes it and waits.
+    await engine.poll(at(3_000));
+    expect(engine.currentState.tag).toBe('Dousing');
   });
 });

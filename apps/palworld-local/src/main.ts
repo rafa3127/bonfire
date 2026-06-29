@@ -8,10 +8,9 @@ import { ConsoleComms } from '@bonfire/comms-console';
 import { DockerCompute } from '@bonfire/compute-docker';
 import { LocalArchive } from '@bonfire/archive-local';
 import { hibernate, wake, type CommunicationPort, type HibernationPorts } from '@bonfire/core';
+import { runWatch, WatchEngine } from '@bonfire/runtime';
 import { loadConfig } from './config.js';
 import { createGameServer } from './game-wiring.js';
-import { runWatch } from './run-watch.js';
-import { WatchEngine } from './watch-engine.js';
 
 function buildSession(): { engine: WatchEngine; comms: ConsoleComms; pollIntervalMs: number } {
   const config = loadConfig(process.env);

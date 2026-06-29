@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@bonfire/core": "workspace:*",
+    "@bonfire/runtime": "workspace:*",
     "@bonfire/compute-docker": "workspace:*",
     "@bonfire/game-palworld": "workspace:*",
     "@bonfire/comms-console": "workspace:*",
