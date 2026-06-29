@@ -19,3 +19,4 @@ When a decision is superseded, add a new ADR and set the old one's `status` to `
 | [0008](0008-cloud-runtime-topology-and-control-plane.md) | Cloud runtime topology and the two-plane control plane (refines 0006, 0007) | accepted |
 | [0009](0009-gce-state-export-via-ephemeral-reader.md) | GCE state export/import via an ephemeral reader VM (refines 0006, 0008) | accepted |
 | [0010](0010-control-plane-realization.md) | Control-plane realization: in-VM auto-rest, external hibernate (refines 0008, 0009) | accepted |
+| [0011](0011-in-vm-agent-deployment-iam-firewall.md) | In-VM agent deployment (sidecar), IAM (stop+get on self), firewall (refines 0008, 0010) | accepted |
