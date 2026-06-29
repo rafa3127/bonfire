@@ -33,6 +33,17 @@ export default tseslint.config(
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
+    // A leading underscore marks an argument/variable as deliberately unused — needed when a method
+    // must satisfy a port signature positionally but ignores some parameters (e.g. SelfCompute's
+    // no-op provision/powerOn). The convention is opt-in: only `_`-prefixed names are exempt.
+    rules: {
+      '@typescript-eslint/no-unused-vars': [
+        'error',
+        { argsIgnorePattern: '^_', varsIgnorePattern: '^_', caughtErrorsIgnorePattern: '^_' },
+      ],
+    },
+  },
+  {
     // Pure domain isolation.
     files: ['packages/core/**/*.ts'],
     rules: {
