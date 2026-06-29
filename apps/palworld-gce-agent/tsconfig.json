@@ -8,6 +8,7 @@
   "references": [
     { "path": "../../packages/core" },
     { "path": "../../packages/runtime" },
+    { "path": "../../packages/test-support" },
     { "path": "../../packages/adapters/compute-gce" },
     { "path": "../../packages/adapters/game-palworld" },
     { "path": "../../packages/adapters/comms-console" }

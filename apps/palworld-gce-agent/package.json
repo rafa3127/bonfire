@@ -17,5 +17,8 @@
     "@bonfire/game-palworld": "workspace:*",
     "@bonfire/comms-console": "workspace:*",
     "zod": "^3.23.0"
+  },
+  "devDependencies": {
+    "@bonfire/test-support": "workspace:*"
   }
 }

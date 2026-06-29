@@ -71,6 +71,10 @@ importers:
       zod:
         specifier: ^3.23.0
         version: 3.25.76
+    devDependencies:
+      '@bonfire/test-support':
+        specifier: workspace:*
+        version: link:../../packages/test-support
 
   apps/palworld-local:
     dependencies:
