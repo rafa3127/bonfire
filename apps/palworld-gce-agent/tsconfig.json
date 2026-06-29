@@ -1,0 +1,17 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "dist",
+    "tsBuildInfoFile": "dist/.tsbuildinfo"
+  },
+  "references": [
+    { "path": "../../packages/core" },
+    { "path": "../../packages/runtime" },
+    { "path": "../../packages/adapters/compute-gce" },
+    { "path": "../../packages/adapters/game-palworld" },
+    { "path": "../../packages/adapters/comms-console" }
+  ],
+  "include": ["src/**/*.ts"],
+  "exclude": ["dist", "**/*.test.ts", "**/*.integration.test.ts"]
+}

@@ -1,0 +1,21 @@
+{
+  "name": "palworld-gce-agent",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "bonfire-agent": "./dist/main.js"
+  },
+  "scripts": {
+    "build": "tsc -b",
+    "clean": "tsc -b --clean"
+  },
+  "dependencies": {
+    "@bonfire/core": "workspace:*",
+    "@bonfire/runtime": "workspace:*",
+    "@bonfire/compute-gce": "workspace:*",
+    "@bonfire/game-palworld": "workspace:*",
+    "@bonfire/comms-console": "workspace:*",
+    "zod": "^3.23.0"
+  }
+}

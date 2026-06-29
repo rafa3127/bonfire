@@ -1,0 +1,36 @@
+import { describe, expect, it } from 'vitest';
+import { loadConfig } from './config.js';
+
+describe('agent loadConfig', () => {
+  it('requires ADMIN_PASSWORD', () => {
+    expect(() => loadConfig({})).toThrow(); // missing entirely
+    expect(() => loadConfig({ ADMIN_PASSWORD: '' })).toThrow(/ADMIN_PASSWORD is required/); // present but empty
+  });
+
+  it('applies sane defaults (localhost REST, 30s poll, generous kindle timeout)', () => {
+    const config = loadConfig({ ADMIN_PASSWORD: 'secret' });
+    expect(config.game).toEqual({ restPort: 8212, adminPassword: 'secret' });
+    expect(config.pollIntervalMs).toBe(30_000);
+    expect(config.session).toEqual({
+      emberGraceMs: 600_000,
+      kindleTimeoutMs: 900_000,
+      dousingTimeoutMs: 120_000,
+      unreachableGraceMs: 120_000,
+      defaultGraceSeconds: 30,
+    });
+  });
+
+  it('coerces and overrides from the environment', () => {
+    const config = loadConfig({
+      ADMIN_PASSWORD: 'secret',
+      REST_PORT: '9000',
+      POLL_INTERVAL_MS: '5000',
+      EMBER_GRACE_MS: '120000',
+      GRACE_SECONDS: '0',
+    });
+    expect(config.game.restPort).toBe(9000);
+    expect(config.pollIntervalMs).toBe(5_000);
+    expect(config.session.emberGraceMs).toBe(120_000);
+    expect(config.session.defaultGraceSeconds).toBe(0);
+  });
+});

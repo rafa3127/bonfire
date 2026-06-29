@@ -51,6 +51,27 @@ importers:
         specifier: ^3.23.0
         version: 3.25.76
 
+  apps/palworld-gce-agent:
+    dependencies:
+      '@bonfire/comms-console':
+        specifier: workspace:*
+        version: link:../../packages/adapters/comms-console
+      '@bonfire/compute-gce':
+        specifier: workspace:*
+        version: link:../../packages/adapters/compute-gce
+      '@bonfire/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      '@bonfire/game-palworld':
+        specifier: workspace:*
+        version: link:../../packages/adapters/game-palworld
+      '@bonfire/runtime':
+        specifier: workspace:*
+        version: link:../../packages/runtime
+      zod:
+        specifier: ^3.23.0
+        version: 3.25.76
+
   apps/palworld-local:
     dependencies:
       '@bonfire/archive-local':
