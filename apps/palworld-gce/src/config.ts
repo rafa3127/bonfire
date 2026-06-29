@@ -18,6 +18,11 @@ const EnvSchema = z.object({
   MACHINE_TYPE: z.string().default('e2-standard-4'), // 4 vCPU / 16GB — Palworld is memory-hungry
   DATA_DISK_GB: z.coerce.number().int().positive().default(30), // game install (~8GB via SteamCMD) + world
   NETWORK_TAG: z.string().default('bonfire-game'), // firewall target tag (UDP game port)
+  // In-VM idle-watch agent image (ADR 0011). Optional: when unset, the VM runs the game only (no
+  // auto-rest); when set, the startup script also launches the agent sidecar.
+  AGENT_IMAGE: z.string().optional(),
+  POLL_INTERVAL_MS: z.coerce.number().int().positive().default(30_000), // agent watch cadence
+  VM_SERVICE_ACCOUNT: z.string().optional(), // least-privilege SA the VM (and its agent's ADC) runs as
 
   // Palworld container.
   SERVER_NAME: z.string().default('Bonfire Palworld'),
@@ -43,6 +48,11 @@ export interface ComputeConfig {
   machineType: string;
   dataDiskSizeGb: number;
   networkTag: string;
+  // Passed straight to GceCompute -> the VM startup script (ADR 0011 D1). agentImage undefined => no
+  // sidecar. agentEnv uses the agent's own env-var names so its zod schema reads them in-VM.
+  agentImage?: string;
+  agentEnv?: Record<string, string>;
+  serviceAccountEmail?: string; // least-privilege SA the VM runs as (ADR 0011 D2)
 }
 
 export interface GameConnection {
@@ -92,6 +102,20 @@ export function loadConfig(env: Record<string, string | undefined>): AppConfig {
     defaultGraceSeconds: e.GRACE_SECONDS,
   };
 
+  // The agent reads these (its own env-var names) from the sidecar env-file in the VM. ADMIN_PASSWORD
+  // lets it call the local REST API; the rest mirror the session tuning so the in-VM rest decision
+  // matches this composition root's.
+  const agentEnv: Record<string, string> = {
+    ADMIN_PASSWORD: e.ADMIN_PASSWORD,
+    REST_PORT: String(e.REST_PORT),
+    POLL_INTERVAL_MS: String(e.POLL_INTERVAL_MS),
+    EMBER_GRACE_MS: String(e.EMBER_GRACE_MS),
+    KINDLE_TIMEOUT_MS: String(e.KINDLE_TIMEOUT_MS),
+    DOUSING_TIMEOUT_MS: String(e.DOUSING_TIMEOUT_MS),
+    UNREACHABLE_GRACE_MS: String(e.UNREACHABLE_GRACE_MS),
+    GRACE_SECONDS: String(e.GRACE_SECONDS),
+  };
+
   return {
     spec,
     session,
@@ -102,6 +126,9 @@ export function loadConfig(env: Record<string, string | undefined>): AppConfig {
       machineType: e.MACHINE_TYPE,
       dataDiskSizeGb: e.DATA_DISK_GB,
       networkTag: e.NETWORK_TAG,
+      ...(e.AGENT_IMAGE !== undefined ? { agentImage: e.AGENT_IMAGE } : {}),
+      agentEnv,
+      ...(e.VM_SERVICE_ACCOUNT !== undefined ? { serviceAccountEmail: e.VM_SERVICE_ACCOUNT } : {}),
     },
     game: { restPort: e.REST_PORT, adminPassword: e.ADMIN_PASSWORD },
   };

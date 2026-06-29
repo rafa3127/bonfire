@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { ComputeSpec } from '@bonfire/core';
 import { buildStartupScript } from './startup-script.js';
 
+const AGENT_ENV_FILE_PATH = '/run/bonfire-agent.env';
+
 const spec = (over: Partial<ComputeSpec> = {}): ComputeSpec => ({
   name: 'srv',
   image: 'img:1',
@@ -11,11 +13,12 @@ const spec = (over: Partial<ComputeSpec> = {}): ComputeSpec => ({
   ...over,
 });
 
-// Decodes the base64 env-file blob the script embeds, so we can assert the container env WITHOUT
-// executing a shell — the whole point of delivering env out-of-band (no inline `-e K=V` to escape).
-function decodeEnvFile(script: string): string {
-  const m = script.match(/echo '([A-Za-z0-9+/=]*)' \| base64 -d/);
-  if (m === null) throw new Error('no base64 env-file blob found in script');
+// Decodes the Nth base64 env-file blob the script embeds (0 = the game env, 1 = the agent env), so we
+// can assert each container's env WITHOUT executing a shell — the point of delivering env out-of-band.
+function decodeEnvFile(script: string, index = 0): string {
+  const blobs = [...script.matchAll(/echo '([A-Za-z0-9+/=]*)' \| base64 -d/g)];
+  const m = blobs[index];
+  if (m === undefined) throw new Error(`no base64 env-file blob #${index} found in script`);
   return Buffer.from(m[1], 'base64').toString('utf8');
 }
 
@@ -38,5 +41,34 @@ describe('buildStartupScript (GCE)', () => {
 
   it('handles an empty env (empty env-file blob)', () => {
     expect(decodeEnvFile(buildStartupScript(spec({ env: {} })))).toBe('');
+  });
+
+  it('does not launch an agent sidecar by default', () => {
+    const script = buildStartupScript(spec());
+    expect(script).not.toContain('-agent');
+    expect(script).not.toContain(AGENT_ENV_FILE_PATH);
+  });
+
+  it('launches the agent sidecar when an image is given, with its own injection-proof env-file', () => {
+    const agentEnv = { ADMIN_PASSWORD: `p'a$$"w`, REST_PORT: '8212', POLL_INTERVAL_MS: '30000' };
+    const script = buildStartupScript(spec({ name: 'srv', image: 'game:1' }), {
+      agentImage: 'us-docker.pkg.dev/proj/bonfire/agent:1',
+      agentEnv,
+    });
+
+    // Game container still launched first.
+    expect(script).toContain('docker run -d --name srv --restart=always');
+    // Agent sidecar: host networking (localhost REST + metadata), on-failure restart, its own env-file.
+    expect(script).toContain(
+      `docker run -d --name srv-agent --restart=on-failure --network host --env-file ${AGENT_ENV_FILE_PATH} us-docker.pkg.dev/proj/bonfire/agent:1`,
+    );
+    // The agent env rides verbatim in the SECOND blob, untouched by shell metacharacters.
+    expect(decodeEnvFile(script, 1)).toBe(`ADMIN_PASSWORD=p'a$$"w\nREST_PORT=8212\nPOLL_INTERVAL_MS=30000`);
+  });
+
+  it('launches the agent with an empty env-file when no agentEnv is given', () => {
+    const script = buildStartupScript(spec(), { agentImage: 'agent:1' });
+    expect(script).toContain('--name srv-agent');
+    expect(decodeEnvFile(script, 1)).toBe('');
   });
 });

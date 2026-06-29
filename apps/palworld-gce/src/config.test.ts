@@ -7,13 +7,16 @@ describe('loadConfig (gce)', () => {
   it('applies cloud defaults when only the required vars are set', () => {
     const config = loadConfig(required);
     expect(config.bucket).toBe('bonfire-bucket');
-    expect(config.compute).toEqual({
+    expect(config.compute).toMatchObject({
       project: 'bonfire-servers',
       zone: 'us-central1-a',
       machineType: 'e2-standard-4',
       dataDiskSizeGb: 30,
       networkTag: 'bonfire-game',
     });
+    expect(config.compute.agentImage).toBeUndefined(); // no agent sidecar unless AGENT_IMAGE is set
+    // The agent env mirrors the REST creds + session tuning under the agent's own var names.
+    expect(config.compute.agentEnv).toMatchObject({ ADMIN_PASSWORD: 'secret', REST_PORT: '8212', POLL_INTERVAL_MS: '30000' });
     expect(config.spec.name).toBe('palworld');
     expect(config.spec.image).toBe('thijsvanloef/palworld-server-docker:latest');
     // The game (UDP) port leads so it becomes the address GceCompute surfaces.
@@ -36,6 +39,24 @@ describe('loadConfig (gce)', () => {
     expect(config.compute.machineType).toBe('e2-standard-2');
     expect(config.compute.dataDiskSizeGb).toBe(50);
     expect(config.spec.name).toBe('palworld-eu');
+  });
+
+  it('enables the agent sidecar + least-privilege SA when AGENT_IMAGE / VM_SERVICE_ACCOUNT are set', () => {
+    const config = loadConfig({
+      ...required,
+      AGENT_IMAGE: 'us-docker.pkg.dev/p/bonfire/agent:1',
+      POLL_INTERVAL_MS: '5000',
+      VM_SERVICE_ACCOUNT: 'bonfire-vm@p.iam.gserviceaccount.com',
+    });
+    expect(config.compute.agentImage).toBe('us-docker.pkg.dev/p/bonfire/agent:1');
+    expect(config.compute.agentEnv?.POLL_INTERVAL_MS).toBe('5000');
+    expect(config.compute.serviceAccountEmail).toBe('bonfire-vm@p.iam.gserviceaccount.com');
+  });
+
+  it('omits agentImage and serviceAccountEmail by default (game-only, default SA)', () => {
+    const config = loadConfig(required);
+    expect(config.compute.agentImage).toBeUndefined();
+    expect(config.compute.serviceAccountEmail).toBeUndefined();
   });
 
   it('requires ADMIN_PASSWORD, GCP_PROJECT and GCS_BUCKET', () => {

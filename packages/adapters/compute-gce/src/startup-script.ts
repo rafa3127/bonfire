@@ -21,6 +21,16 @@ import type { ComputeSpec } from '@bonfire/core';
 export const DATA_DEVICE = 'bonfire-data';
 
 const ENV_FILE = '/run/bonfire.env'; // tmpfs; ephemeral, not persisted to the data disk
+const AGENT_ENV_FILE = '/run/bonfire-agent.env'; // separate env-file for the idle-watch sidecar (ADR 0011)
+
+// The in-VM idle-watch agent, deployed as a sidecar container alongside the game (ADR 0011 D1). When
+// omitted, no agent runs (the game still does — e.g. a smoke test); when set, the agent watches the
+// local server and self-stops the VM on idle. Its env (REST creds, poll cadence, session tuning) is
+// delivered the same injection-proof way as the game's.
+export interface StartupScriptOptions {
+  agentImage?: string;
+  agentEnv?: Record<string, string>;
+}
 
 // docker `--env-file` format: one KEY=VALUE per line, the value taken literally to end of line (no
 // quote processing). A value containing a newline is unsupported by the format itself — out of scope.
@@ -30,10 +40,13 @@ function envFileContents(env: Record<string, string>): string {
     .join('\n');
 }
 
-export function buildStartupScript(spec: ComputeSpec): string {
+function b64(env: Record<string, string>): string {
+  return Buffer.from(envFileContents(env), 'utf8').toString('base64');
+}
+
+export function buildStartupScript(spec: ComputeSpec, opts: StartupScriptOptions = {}): string {
   const mountPath = spec.volumes[0]?.mountPath ?? '/data';
-  const envB64 = Buffer.from(envFileContents(spec.env), 'utf8').toString('base64');
-  return [
+  const lines = [
     '#!/bin/bash',
     'set -euo pipefail',
     `DISK=/dev/disk/by-id/google-${DATA_DEVICE}`,
@@ -41,7 +54,16 @@ export function buildStartupScript(spec: ComputeSpec): string {
     'mkdir -p "$MNT"',
     'if ! blkid "$DISK" >/dev/null 2>&1; then mkfs.ext4 -F "$DISK"; fi',
     'mount -o discard,defaults "$DISK" "$MNT"',
-    `echo '${envB64}' | base64 -d > ${ENV_FILE}`,
+    `echo '${b64(spec.env)}' | base64 -d > ${ENV_FILE}`,
     `docker run -d --name ${spec.name} --restart=always --network host --env-file ${ENV_FILE} -v "$MNT":${mountPath} ${spec.image}`,
-  ].join('\n');
+  ];
+  // The agent needs host networking too: it reaches the game's REST API on 127.0.0.1 and the metadata
+  // server (self-identify + ADC). --restart=on-failure: a crash retries, a clean exit does not loop.
+  if (opts.agentImage !== undefined) {
+    lines.push(`echo '${b64(opts.agentEnv ?? {})}' | base64 -d > ${AGENT_ENV_FILE}`);
+    lines.push(
+      `docker run -d --name ${spec.name}-agent --restart=on-failure --network host --env-file ${AGENT_ENV_FILE} ${opts.agentImage}`,
+    );
+  }
+  return lines.join('\n');
 }

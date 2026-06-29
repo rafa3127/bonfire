@@ -1,0 +1,7 @@
+# Keep the build context small + reproducible: install + build happen inside the image.
+**/node_modules
+**/dist
+**/*.tsbuildinfo
+coverage
+.git
+.github

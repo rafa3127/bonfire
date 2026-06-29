@@ -20,7 +20,7 @@ import { pipeline } from 'node:stream/promises';
 import { DisksClient, InstancesClient, ZoneOperationsClient, protos } from '@google-cloud/compute';
 import type { ComputeHandle, ComputePort, ComputeSpec, ComputeState, StateBlob } from '@bonfire/core';
 import { toComputeState } from './mapping.js';
-import { DATA_DEVICE, buildStartupScript } from './startup-script.js';
+import { DATA_DEVICE, buildStartupScript, type StartupScriptOptions } from './startup-script.js';
 import { buildReaderStartupScript } from './reader-worker.js';
 
 type IInstance = protos.google.cloud.compute.v1.IInstance;
@@ -41,6 +41,15 @@ export interface GceComputeOptions {
   dataDiskSizeGb?: number;
   bootImage?: string;
   networkTag?: string;
+  // In-VM idle-watch agent deployed as a sidecar container by the startup script (ADR 0011 D1). When
+  // unset, no agent runs (the game still boots). agentEnv carries its config (REST creds, poll cadence,
+  // session tuning); it is delivered via a base64 env-file, so secrets ride verbatim and unexposed.
+  agentImage?: string;
+  agentEnv?: Record<string, string>;
+  // The service account the VM runs as (ADR 0011 D2). The in-VM agent authenticates as this SA via ADC,
+  // so it should be a least-privilege account (compute.instances.stop + get on itself). When unset, GCE
+  // uses the project's default compute SA — convenient for a smoke test, but NOT least-privilege.
+  serviceAccountEmail?: string;
   // Injectable clients (tests / custom auth); default to ADC-based clients.
   instances?: InstancesClient;
   disks?: DisksClient;
@@ -54,6 +63,8 @@ export class GceCompute implements ComputePort {
   private readonly dataDiskSizeGb: number;
   private readonly bootImage: string;
   private readonly networkTag: string;
+  private readonly startupAgent: StartupScriptOptions;
+  private readonly serviceAccountEmail: string | undefined;
   private readonly instances: InstancesClient;
   private readonly disks: DisksClient;
   private readonly zoneOps: ZoneOperationsClient;
@@ -65,6 +76,11 @@ export class GceCompute implements ComputePort {
     this.dataDiskSizeGb = opts.dataDiskSizeGb ?? DEFAULT_DATA_DISK_GB;
     this.bootImage = opts.bootImage ?? DEFAULT_BOOT_IMAGE;
     this.networkTag = opts.networkTag ?? DEFAULT_NETWORK_TAG;
+    this.startupAgent = {
+      ...(opts.agentImage !== undefined ? { agentImage: opts.agentImage } : {}),
+      ...(opts.agentEnv !== undefined ? { agentEnv: opts.agentEnv } : {}),
+    };
+    this.serviceAccountEmail = opts.serviceAccountEmail;
     this.instances = opts.instances ?? new InstancesClient();
     this.disks = opts.disks ?? new DisksClient();
     this.zoneOps = opts.zoneOperations ?? new ZoneOperationsClient();
@@ -271,8 +287,13 @@ export class GceCompute implements ComputePort {
       ],
       networkInterfaces: [{ accessConfigs: [{ type: 'ONE_TO_ONE_NAT', name: 'External NAT' }] }],
       tags: { items: [this.networkTag] },
+      // Run as the least-privilege SA (ADR 0011 D2) so the in-VM agent's ADC inherits only stop+get.
+      // cloud-platform scope is the modern default; the SA's IAM roles — not the scope — gate what it can do.
+      ...(this.serviceAccountEmail !== undefined
+        ? { serviceAccounts: [{ email: this.serviceAccountEmail, scopes: ['https://www.googleapis.com/auth/cloud-platform'] }] }
+        : {}),
       ...(port !== undefined ? { labels: { [GAME_PORT_LABEL]: String(port) } } : {}),
-      metadata: { items: [{ key: 'startup-script', value: buildStartupScript(spec) }] },
+      metadata: { items: [{ key: 'startup-script', value: buildStartupScript(spec, this.startupAgent) }] },
     };
   }
 
