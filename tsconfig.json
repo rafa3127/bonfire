@@ -10,6 +10,7 @@
     { "path": "packages/adapters/archive-local" },
     { "path": "packages/adapters/archive-gcs" },
     { "path": "packages/adapters/compute-gce" },
-    { "path": "apps/palworld-local" }
+    { "path": "apps/palworld-local" },
+    { "path": "apps/palworld-gce" }
   ]
 }
