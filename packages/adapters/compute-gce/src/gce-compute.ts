@@ -12,10 +12,10 @@
 import { DisksClient, InstancesClient, protos } from '@google-cloud/compute';
 import type { ComputeHandle, ComputePort, ComputeSpec, ComputeState, StateBlob } from '@bonfire/core';
 import { toComputeState } from './mapping.js';
+import { DATA_DEVICE, buildStartupScript } from './startup-script.js';
 
 type IInstance = protos.google.cloud.compute.v1.IInstance;
 
-const DATA_DEVICE = 'bonfire-data'; // deviceName -> /dev/disk/by-id/google-bonfire-data on the guest
 const GAME_PORT_LABEL = 'bonfire-game-port'; // carries the primary port through provision -> getState
 const DEFAULT_MACHINE_TYPE = 'e2-standard-2'; // 2 vCPU / 8GB; override via config (cost lever)
 const DEFAULT_DATA_DISK_GB = 20;
@@ -160,27 +160,6 @@ function addressOf(instance: IInstance): string | undefined {
   const port = instance.labels?.[GAME_PORT_LABEL];
   if (natIP === undefined || port === undefined) return undefined;
   return `${natIP}:${port}`;
-}
-
-// A COS startup script: mount the data disk (format on first use), then run the container with host
-// networking and the world volume bound. Self-healing per ADR 0008 D2: the image's own entrypoint
-// fetches the game binaries if the volume is empty, so this works for both whole-volume and world-only
-// archives. Env values are single-quoted (assumes no embedded single quotes — hardened later).
-function buildStartupScript(spec: ComputeSpec): string {
-  const mountPath = spec.volumes[0]?.mountPath ?? '/data';
-  const envFlags = Object.entries(spec.env)
-    .map(([k, v]) => `-e ${k}='${v}'`)
-    .join(' ');
-  return [
-    '#!/bin/bash',
-    'set -euo pipefail',
-    `DISK=/dev/disk/by-id/google-${DATA_DEVICE}`,
-    'MNT=/mnt/disks/data',
-    'mkdir -p "$MNT"',
-    'if ! blkid "$DISK" >/dev/null 2>&1; then mkfs.ext4 -F "$DISK"; fi',
-    'mount -o discard,defaults "$DISK" "$MNT"',
-    `docker run -d --name ${spec.name} --restart=always --network host -v "$MNT":${mountPath} ${envFlags} ${spec.image}`,
-  ].join('\n');
 }
 
 // gRPC NOT_FOUND (code 5) — the instance/disk is already gone. Keeps destroy/powerOff idempotent.

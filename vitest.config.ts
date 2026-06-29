@@ -18,6 +18,7 @@ export default defineConfig({
         'packages/adapters/comms-console/src/**/*.ts',
         'packages/adapters/compute-docker/src/mapping.ts', // pure shape logic; docker-compute.ts is I/O (integration)
         'packages/adapters/compute-gce/src/mapping.ts', // pure status mapping; gce-compute.ts is I/O (integration)
+        'packages/adapters/compute-gce/src/startup-script.ts', // pure startup-script builder; gce-compute.ts is I/O
         'packages/adapters/game-palworld/src/parse.ts',
         'packages/adapters/game-palworld/src/palworld-server.ts', // injectable HTTP -> unit-testable
         'packages/adapters/archive-local/src/**/*.ts', // filesystem archive: real I/O but unit-testable (temp dir)
