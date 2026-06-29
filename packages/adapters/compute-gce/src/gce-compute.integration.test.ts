@@ -9,8 +9,9 @@
 //   2. Export the target project and zone:
 //        BONFIRE_GCE_PROJECT=<project>  BONFIRE_GCE_ZONE=<zone, e.g. us-east1-b>
 //
-// Uses a lightweight long-running image (nginx) with a published port so the address assertion runs;
-// the contract only exercises the instance lifecycle (provision/powerOn/powerOff/getState/destroy).
+// Uses a lightweight long-running image (nginx) with a published port so the address assertion runs.
+// Exercises the FULL ComputePort contract: the instance lifecycle AND the persistence round-trip
+// (export/import via an ephemeral reader VM, ADR 0009).
 
 import { DisksClient, InstancesClient, ZoneOperationsClient } from '@google-cloud/compute';
 import type { ComputeSpec } from '@bonfire/core';
@@ -43,14 +44,17 @@ if (project !== undefined && project !== '') {
     }
   };
 
-  // Delete the instance (awaited) BEFORE the disk: the non-auto-delete data disk cannot be removed
-  // while still attached. Each step idempotent — a 404 means it was already gone.
+  // Delete the server AND any leftover reader worker (which may still hold the data disk) BEFORE the
+  // disk: a non-auto-delete disk cannot be removed while attached. Each step idempotent — a 404 means
+  // it was already gone.
   const removeIfExists = async (): Promise<void> => {
-    try {
-      const [op] = await instances.delete({ project, zone, instance: NAME });
-      await awaitOp(op);
-    } catch {
-      // already gone
+    for (const instance of [NAME, `${NAME}-reader`]) {
+      try {
+        const [op] = await instances.delete({ project, zone, instance });
+        await awaitOp(op);
+      } catch {
+        // already gone
+      }
     }
     try {
       const [op] = await disks.delete({ project, zone, disk: `${NAME}-data` });
@@ -63,9 +67,6 @@ if (project !== undefined && project !== '') {
   computeContract('GceCompute', () => new GceCompute({ project, zone, instances, disks }), {
     spec,
     afterEach: removeIfExists,
-    // Increment 1 ships exportState/importState as not-implemented stubs; the ephemeral-reader
-    // persistence lands in ADR 0008 increment 2. Opt out of the round-trip until then.
-    supportsPersistence: false,
   });
 } else {
   describe.skip('ComputePort contract — GceCompute (live)', () => {
