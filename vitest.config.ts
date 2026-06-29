@@ -43,6 +43,12 @@ export default defineConfig({
       {
         test: {
           name: 'integration',
+          // Real provisioning is slow. A full GCE lifecycle per test — provision (~1min) + power
+          // on/off + an afterEach that deletes the instance AND its data disk — comfortably exceeds a
+          // minute, so give integration a 5-min ceiling. The 5s/10s defaults are for unit tests; fast
+          // tests (Docker) just finish early and never approach this.
+          testTimeout: 300_000,
+          hookTimeout: 300_000,
           include: ['packages/**/*.integration.test.ts', 'apps/**/*.integration.test.ts'],
           exclude: ['**/node_modules/**', '**/dist/**'],
         },

@@ -12,7 +12,7 @@
 // Uses a lightweight long-running image (nginx) with a published port so the address assertion runs;
 // the contract only exercises the instance lifecycle (provision/powerOn/powerOff/getState/destroy).
 
-import { DisksClient, InstancesClient } from '@google-cloud/compute';
+import { DisksClient, InstancesClient, ZoneOperationsClient } from '@google-cloud/compute';
 import type { ComputeSpec } from '@bonfire/core';
 import { computeContract } from '@bonfire/test-support';
 import { describe, it } from 'vitest';
@@ -25,6 +25,7 @@ if (project !== undefined && project !== '') {
   const NAME = 'bonfire-contract-gce';
   const instances = new InstancesClient();
   const disks = new DisksClient();
+  const zoneOps = new ZoneOperationsClient();
 
   const spec: ComputeSpec = {
     name: NAME,
@@ -34,15 +35,26 @@ if (project !== undefined && project !== '') {
     volumes: [{ name: 'data', mountPath: '/data' }],
   };
 
+  // Zonal ops are plain data objects, not gax LROs (no `.promise()`) — long-poll wait until DONE.
+  const awaitOp = async (op: { status?: unknown; name?: string | null }): Promise<void> => {
+    let current = op;
+    while (current.status !== 'DONE') {
+      [current] = await zoneOps.wait({ operation: current.name ?? null, project, zone });
+    }
+  };
+
+  // Delete the instance (awaited) BEFORE the disk: the non-auto-delete data disk cannot be removed
+  // while still attached. Each step idempotent — a 404 means it was already gone.
   const removeIfExists = async (): Promise<void> => {
     try {
       const [op] = await instances.delete({ project, zone, instance: NAME });
-      await op.promise();
+      await awaitOp(op);
     } catch {
       // already gone
     }
     try {
-      await disks.delete({ project, zone, disk: `${NAME}-data` });
+      const [op] = await disks.delete({ project, zone, disk: `${NAME}-data` });
+      await awaitOp(op);
     } catch {
       // already gone
     }
