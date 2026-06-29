@@ -113,11 +113,13 @@ export class GceCompute implements ComputePort {
     }
   }
 
-  exportState(handle: ComputeHandle): Promise<StateBlob> {
+  // `async` (not a bare `Promise`-returning method) so the not-yet-implemented case surfaces as a
+  // rejected promise, not a synchronous throw — a caller using `.catch()` without `await` still sees it.
+  async exportState(handle: ComputeHandle): Promise<StateBlob> {
     throw new Error(`GceCompute.exportState(${handle.id}): not implemented yet (ADR 0008 increment 2 — ephemeral reader)`);
   }
 
-  importState(handle: ComputeHandle): Promise<void> {
+  async importState(handle: ComputeHandle): Promise<void> {
     throw new Error(`GceCompute.importState(${handle.id}): not implemented yet (ADR 0008 increment 2 — ephemeral reader)`);
   }
 

@@ -51,6 +51,9 @@ if (project !== undefined && project !== '') {
   computeContract('GceCompute', () => new GceCompute({ project, zone, instances, disks }), {
     spec,
     afterEach: removeIfExists,
+    // Increment 1 ships exportState/importState as not-implemented stubs; the ephemeral-reader
+    // persistence lands in ADR 0008 increment 2. Opt out of the round-trip until then.
+    supportsPersistence: false,
   });
 } else {
   describe.skip('ComputePort contract — GceCompute (live)', () => {
