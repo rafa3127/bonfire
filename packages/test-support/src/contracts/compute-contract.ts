@@ -3,7 +3,7 @@
 // un-provisioned port each call.
 
 import { afterEach, describe, expect, it } from 'vitest';
-import type { ComputePort, ComputeSpec } from '@bonfire/core';
+import type { ComputePort, ComputeSpec, StateBlob } from '@bonfire/core';
 
 const defaultSpec: ComputeSpec = { name: 'contract', image: 'img:latest', env: {}, ports: [], volumes: [] };
 
@@ -13,6 +13,32 @@ export interface ComputeContractOptions {
   spec?: ComputeSpec;
   // Per-test cleanup (e.g. remove the real container) so each test starts from a clean slate.
   afterEach?: () => Promise<void> | void;
+  // Whether the impl implements the decoupled-persistence pair exportState/importState (ADR 0006).
+  // Defaults to true: every production-bound ComputePort must round-trip its durable state, so the
+  // round-trip test runs unless an impl explicitly opts out (e.g. an adapter still shipping stubs).
+  supportsPersistence?: boolean;
+}
+
+// Buffer a streamed blob into a single contiguous Uint8Array so it survives a (single-use) stream and
+// can be replayed/compared.
+async function collect(blob: StateBlob): Promise<Uint8Array> {
+  const chunks: Uint8Array[] = [];
+  for await (const chunk of blob) chunks.push(chunk);
+  const total = chunks.reduce((n, c) => n + c.length, 0);
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (const c of chunks) {
+    out.set(c, offset);
+    offset += c.length;
+  }
+  return out;
+}
+
+// Re-wrap buffered bytes as a fresh StateBlob for a second consumer (importState).
+function replay(bytes: Uint8Array): StateBlob {
+  return (async function* () {
+    yield bytes;
+  })();
 }
 
 export function computeContract(
@@ -62,6 +88,26 @@ export function computeContract(
       const handle = await compute.provision(spec);
       await compute.destroy(handle);
       expect((await compute.getState(handle)).tag).toBe('Absent');
+    });
+
+    it('round-trips durable state across destroy + re-provision (ADR 0006)', async () => {
+      if (opts.supportsPersistence === false) return; // impl declares no persistence yet — skip
+      // The point of decoupled persistence: the save survives the resource being destroyed. Export the
+      // state, tear the resource down, re-provision a fresh one, import the state back, and re-export —
+      // the bytes must be reproduced. A throwing/absent or lossy export/import pair (or one that drops
+      // the imported blob) fails here, which is exactly what the lifecycle-only contract missed.
+      const compute = await makeSubject();
+      const original = await compute.provision(spec);
+      const exported = await collect(await compute.exportState(original));
+
+      await compute.destroy(original);
+      expect((await compute.getState(original)).tag).toBe('Absent');
+
+      const restored = await compute.provision(spec);
+      await compute.importState(restored, replay(exported));
+      const reexported = await collect(await compute.exportState(restored));
+
+      expect(reexported).toEqual(exported);
     });
   });
 }
