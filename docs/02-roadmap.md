@@ -22,6 +22,15 @@ documentation. Details in `phases/hito-0-scaffolding.md`.
 there is no one for N minutes — all local. It is the proof that the architecture (3 ports +
 auto-rest) works end-to-end without the cloud. Details in `phases/hito-1-vertical-slice.md`.
 
+## Milestone 2 — Harden the domain
+
+Makes the domain robust to failure before the cloud multiplies the failure modes. Adds an `Unreachable`
+event and a configurable grace (`unreachableGraceMs`): a server unreachable past the grace is forced
+off **without** a save (a save against a dead server is impossible), and on the shell side the
+`WatchEngine` catches every port exception so the watch loop never dies — it just retries next poll.
+Design in ADR 0005. Verified by unit/contract tests plus an unreachable→forced-kill integration test
+against real Docker.
+
 ## Milestone 2.5 — Decoupled persistence (local)
 
 Separates **state durability** from **compute lifecycle** so the saved world is a portable artifact,
@@ -32,6 +41,40 @@ orchestrate game + compute + archive in a consistent order. Built and verified *
 intact — before spending a cent in the cloud. Design recorded in ADR 0006. Why it precedes the cloud:
 a stopped cloud VM still bills for its disk; the abstraction proven here is what lets Milestone 3
 reach near-zero idle cost. `destroy` also lands here as a dev cost-safety teardown.
+
+## Milestone 3 — Cloud (compute **and** archive on GCP)
+
+Moves both compute and persistence to GCP to reach **near-zero idle cost** — the hexagonal payoff: the
+`core` does not change, only the adapters (`GceCompute` + `GcsArchive` replace `DockerCompute` +
+`LocalArchive`). A server **kindles** on demand and, when idle, either **rests** (stop the VM; its data
+disk persists — cheap) or **hibernates** (archive the world to a bucket, then destroy the VM and disk —
+idle cost ~zero), and **wakes** restoring the world intact.
+
+Design recorded in ADR 0007 (cloud topology + control surface), ADR 0008 (runtime topology + two-plane
+control plane) and ADR 0009 (state export/import via an ephemeral reader VM). Key shape: one GCP project
+= the platform (servers are VM resources, game-agnostic); `GceCompute` implements the **full**
+`ComputePort` (hot `kindle`/`rest`, cold `hibernate`/`wake`); a Container-Optimized OS VM runs the
+**same container image** with a **separate data disk**; the server address is dynamic, surfaced as
+observable `ComputeState` (an ephemeral IP can change on every power-on); a **two-plane control plane**
+puts each trigger in its natural home — power-on (`kindle`/`wake`) is an external request-driven service
+that scales to zero, idle-watch (`rest`/`hibernate`) is a self-timed mini-service inside the VM.
+
+Built and verified incrementally (real I/O is integration-only, env-gated, like Docker): `GcsArchive`
+(verified against a live bucket); `GceCompute` lifecycle (verified against real GCE); `GceCompute`
+persistence (`export`/`import` via the reader VM — implemented, verification batched into the live run).
+Remaining: the cloud composition root (wire the adapters + zod config + CLI), the control plane + IAM,
+and the end-to-end verification. **Done when** a real cloud round-trip holds: `kindle` a Palworld server
+on GCE → play → auto-`rest`/`hibernate` → `wake` with the world intact, idle cost ~zero.
+
+## Milestone 4 — Discord communicator
+
+A `DiscordComms` adapter implementing `CommunicationPort`, so the group drives the bonfire from Discord
+(commands in, notifications out) instead of the console — another swappable adapter, `core` untouched.
+
+## Milestone 5 — Infrastructure-as-code + idle-leak backstop
+
+Reproducible provisioning (IaC) and a low-frequency Cloud Scheduler watchdog that catches a leaked VM if
+the in-VM idle watcher ever dies (an orphan VM = a cost leak) — defence in depth over the control plane.
 
 ## Criterion for "proven abstraction" (Milestone 6)
 

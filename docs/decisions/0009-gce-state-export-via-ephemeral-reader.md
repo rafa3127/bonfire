@@ -34,10 +34,16 @@ optional**. ADR 0008's "the VM archives itself alive" is corrected on this point
 self-archival; export is always against a stopped disk.
 
 ### D2 — Bytes flow through `StateBlob` / `ArchivePort`, never compute→GCS directly
-The worker streams `tar czf -` over SSH; `exportState` returns that stdout as the `StateBlob`, and the
-`hibernate` use-case pipes it into `ArchivePort.save` (`GcsArchive` → bucket). `importState` reverses
-it (`StateBlob` → `tar xzf -` on stdin). **`GceCompute` never talks to GCS** — compute and archive stay
-orthogonal, so the same `GceCompute` also works with `LocalArchive`. The hexagon holds.
+The worker streams an **uncompressed** `tar cf -` over SSH; `exportState` returns that stdout as the
+`StateBlob`, and the `hibernate` use-case pipes it into `ArchivePort.save` (`GcsArchive` → bucket).
+`importState` reverses it (`StateBlob` → `tar xf -` on stdin). **`GceCompute` never talks to GCS** —
+compute and archive stay orthogonal, so the same `GceCompute` also works with `LocalArchive`. The
+hexagon holds.
+
+Tar is **uncompressed on purpose**: `gzip` stamps a timestamp into its header, so `tar czf` would make
+`export → import → re-export` produce different bytes and break the round-trip contract's byte-equality
+assertion (the same reason `DockerCompute` uses a plain tar). Compression is a later, deterministic
+add (`gzip -n`, or reproducible-tar flags) once the round-trip is empirically green against GCE.
 
 ### D3 — The worker's lifetime is bounded by the stream
 `StateBlob` is lazy and never buffered (the disk is ~20 GB), so the worker must outlive the stream's
@@ -55,10 +61,12 @@ self-reconciling startup script normally formats it on first boot, ADR 0008 D2) 
 worker → worker `mkfs` + mount + `tar x` → detach → reattach to server → `powerOn` (the startup script
 sees a populated filesystem via `blkid` and skips `mkfs`).
 
-### D5 — Ephemeral SSH access
-The worker receives a per-operation SSH keypair via instance metadata; `GceCompute` holds the private
-key for the duration and execs `tar` over SSH (`ssh2` dependency). Keys are not persisted across
-operations.
+### D5 — SSH access via `gcloud compute ssh`
+`GceCompute` execs `tar` on the worker by spawning `gcloud compute ssh` (no `ssh2` dependency): gcloud
+provisions the key, waits for SSH to become reachable, and handles host keys — sidestepping manual key
+generation/propagation for the first cut. `child_process` runs with `shell: true` so it resolves
+gcloud's `.cmd` shim on Windows. A future serverless control plane without a gcloud CLI would swap this
+for a keyed SSH client; the swap is internal to the adapter.
 
 ## Alternatives considered
 
