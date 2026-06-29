@@ -62,9 +62,18 @@ that scales to zero, idle-watch (`rest`/`hibernate`) is a self-timed mini-servic
 Built and verified incrementally (real I/O is integration-only, env-gated, like Docker): `GcsArchive`
 (verified against a live bucket); `GceCompute` lifecycle (verified against real GCE); `GceCompute`
 persistence (`export`/`import` via the reader VM — implemented, verification batched into the live run).
-Remaining: the cloud composition root (wire the adapters + zod config + CLI), the control plane + IAM,
-and the end-to-end verification. **Done when** a real cloud round-trip holds: `kindle` a Palworld server
-on GCE → play → auto-`rest`/`hibernate` → `wake` with the world intact, idle cost ~zero.
+The control plane is realized as ADR 0010 (in-VM auto-rest, external hibernate) + ADR 0011 (agent
+deployment, IAM, firewall): the cloud composition root (`palworld-gce`) drives external
+`kindle`/`hibernate`/`wake`, and the in-VM idle-watch agent (`palworld-gce-agent`) reuses the same
+`WatchEngine` against `localhost`, self-identifies off the metadata server, and self-stops the VM on
+idle. The agent ships as a startup-script sidecar container, running under a least-privilege SA.
+
+The **build is complete**; what remains is the **batched cloud execution** (runbook:
+`docs/validation/hito-3-cloud-runbook.md`) — build/push the agent image, apply the IAM binding + the
+firewall rule, then the end-to-end run. **Done when** a real cloud round-trip holds: `kindle` a Palworld
+server on GCE → play → auto-`rest` (in-VM) → re-`kindle`/`wake` with the world intact, REST/RCON private,
+idle cost disk-only (≈zero after a manual hibernate). Full auto-hibernate-on-idle is Milestone 5
+(ADR 0010 D2).
 
 ## Milestone 4 — Discord communicator
 
