@@ -77,8 +77,28 @@ idle cost disk-only (≈zero after a manual hibernate). Full auto-hibernate-on-i
 
 ## Milestone 4 — Discord communicator
 
-A `DiscordComms` adapter implementing `CommunicationPort`, so the group drives the bonfire from Discord
-(commands in, notifications out) instead of the console — another swappable adapter, `core` untouched.
+The group drives the bonfire from Discord instead of the console — and this milestone realizes the
+**external request-driven control plane** that ADR 0010 D3 deferred "until there is an inbound channel
+to host." Topology recorded in **ADR 0012**:
+
+- **One external, always-available front door.** Discord delivers to a single endpoint, and `kindle`
+  arrives when the server is `DARK` (nothing alive inside it), so the inbound listener is the external
+  plane; the in-VM agent stays autonomous (receives no commands).
+- **`DiscordComms` is not a streaming `CommunicationPort`.** A scale-to-zero webhook host is
+  request/response with no live engine, so the communicator is an **outbound notifier** (`notify` via a
+  Discord channel webhook, reusable by the function *and* the in-VM agent) plus a **request/response
+  handler** mapping a slash command straight to a use-case. `core` and the port contracts are untouched.
+- **Two command tiers, one engine underneath:** a gamer tier (`/bonfire light | status | who`, intent
+  verbs) and an admin tier (`/bonfire-admin kindle | wake | rest | hibernate | destroy`, raw mechanism)
+  separated by a distinct namespace **and** Discord permissions. `/light` resolves hot vs cold
+  (`powerOn` vs `wake`) itself.
+- **Firewall-bound capabilities:** player status is served from an **agent-published heartbeat** (REST
+  stays private, ADR 0011); graceful rest stays automatic (in-VM), while manual rest is an explicit
+  admin force-stop.
+
+Built and tested **locally with fakes** first (the notifier, the handler, the use-case mapping, the
+two-tier definitions, the heartbeat port); the live Cloud Function host, the real heartbeat over GCS,
+and the Discord app registration are **batched into the cloud run**, like every prior milestone.
 
 ## Milestone 5 — Infrastructure-as-code + idle-leak backstop
 

@@ -73,6 +73,11 @@ export type GameStatus =
   | { tag: 'Online'; players: number; version?: string };
 
 // ---------- CommunicationPort ----------
+// `receiveCommands` (streaming) is the in-session/console model — a live WatchEngine drains it.
+// A cloud communicator (Discord over a scale-to-zero webhook) is request/response and has no live
+// engine when the server is DARK, so it does NOT implement this streaming inbound. It is instead an
+// outbound notifier (`notify` over a channel webhook) plus a request/response handler that maps a
+// command straight to a use-case. `core` is unchanged either way. See ADR 0012.
 export interface CommunicationPort {
   receiveCommands(): AsyncIterable<InboundCommand>;     // kindle/rest/status/who/watch
   notify(e: DomainNotification): Promise<void>;
