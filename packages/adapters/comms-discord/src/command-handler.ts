@@ -1,0 +1,209 @@
+// CommandHandler — the request/response inbound for the Discord front door (ADR 0012 D-form). It maps
+// a parsed operator intent to a one-shot core use-case / port call and answers via `reply` — the same
+// orchestrations the palworld-gce CLI runs, but with NO live WatchEngine (a serverless host has none).
+// Ports are injected so it is unit-testable with fakes; it depends only on core use-cases + port
+// types, so `core` stays untouched (ADR 0012).
+
+import { hibernate, wake } from '@bonfire/core';
+import type {
+  ArchivePort,
+  ComputeHandle,
+  ComputePort,
+  ComputeSpec,
+  ComputeState,
+  GameServerPort,
+} from '@bonfire/core';
+import type { CommandIntent, ParsedCommand } from './parse.js';
+import type { HeartbeatReader } from './heartbeat.js';
+
+export interface CommandHandlerPorts {
+  readonly compute: ComputePort;
+  readonly archive: ArchivePort;
+  readonly gameAt: (host: string) => GameServerPort; // build a game client for a live host (hibernate)
+  readonly heartbeat: HeartbeatReader; // player status while the game REST stays firewalled (D5.1)
+  readonly reply: (message: string) => Promise<void>; // the request/response answer to the operator
+}
+
+export interface CommandHandlerConfig {
+  readonly spec: ComputeSpec;
+  readonly archiveId: string;
+  readonly graceSeconds: number;
+}
+
+export class CommandHandler {
+  constructor(
+    private readonly ports: CommandHandlerPorts,
+    private readonly config: CommandHandlerConfig,
+  ) {}
+
+  // The canonical handle: real adapters name the resource after the spec (Docker container / GCE VM),
+  // so a discrete command reconstructs it deterministically (mirrors palworld-gce / palworld-local).
+  private get currentHandle(): ComputeHandle {
+    return { id: this.config.spec.name };
+  }
+
+  async handle(parsed: ParsedCommand, ctx: { authorized: boolean }): Promise<void> {
+    if (parsed.tier === 'admin' && !ctx.authorized) {
+      await this.ports.reply('⛔ That is an admin command.');
+      return;
+    }
+    try {
+      await this.dispatch(parsed.intent);
+    } catch (err) {
+      await this.ports.reply(`⚠️ \`${parsed.intent.tag}\` failed: ${messageOf(err)}`);
+    }
+  }
+
+  private dispatch(intent: CommandIntent): Promise<void> {
+    switch (intent.tag) {
+      case 'Light':
+        return this.light();
+      case 'Status':
+        return this.status();
+      case 'Who':
+        return this.who();
+      case 'Kindle':
+        return this.kindle();
+      case 'Wake':
+        return this.wakeUp();
+      case 'Rest':
+        return this.rest();
+      case 'Hibernate':
+        return this.hibernateNow();
+      case 'Destroy':
+        return this.destroy();
+      /* v8 ignore next 2 */
+      default:
+        return assertNever(intent);
+    }
+  }
+
+  // --- gamer tier ---
+
+  private async light(): Promise<void> {
+    const state = await this.ports.compute.getState(this.currentHandle);
+    switch (state.tag) {
+      case 'Running':
+        return this.ports.reply(`🔥 Already lit at \`${addressOf(state)}\`.`);
+      case 'Starting':
+        return this.ports.reply('🔥 The bonfire is already being lit…');
+      case 'Stopped':
+        await this.ports.compute.powerOn(this.currentHandle);
+        return this.announceLit();
+      case 'Absent':
+        await wake(this.hibernationPorts('unused'), { spec: this.config.spec }, { archiveId: this.config.archiveId });
+        return this.announceLit();
+      case 'Failed':
+        return this.ports.reply(`⚠️ The bonfire is in a failed state: ${state.reason}`);
+      /* v8 ignore next 2 */
+      default:
+        return assertNever(state);
+    }
+  }
+
+  private async status(): Promise<void> {
+    const state = await this.ports.compute.getState(this.currentHandle);
+    switch (state.tag) {
+      case 'Running': {
+        const beat = await this.ports.heartbeat.read(this.config.archiveId);
+        const count = beat?.players.length ?? 0;
+        return this.ports.reply(`🔥 Lit at \`${addressOf(state)}\` — ${count} online.`);
+      }
+      case 'Starting':
+        return this.ports.reply('🔥 The bonfire is being lit…');
+      case 'Stopped':
+        return this.ports.reply('💤 Resting (powered off). `/bonfire light` to wake it.');
+      case 'Absent':
+        return this.ports.reply('🌑 Dark (hibernated). `/bonfire light` to bring it back.');
+      case 'Failed':
+        return this.ports.reply(`⚠️ Failed: ${state.reason}`);
+      /* v8 ignore next 2 */
+      default:
+        return assertNever(state);
+    }
+  }
+
+  private async who(): Promise<void> {
+    const beat = await this.ports.heartbeat.read(this.config.archiveId);
+    if (beat === null || !beat.online) {
+      return this.ports.reply('🌑 The bonfire is dark — nobody is around.');
+    }
+    if (beat.players.length === 0) {
+      return this.ports.reply('Nobody is online right now.');
+    }
+    return this.ports.reply(`🎮 Online: ${beat.players.map((p) => p.name).join(', ')}`);
+  }
+
+  // --- admin tier ---
+
+  private async kindle(): Promise<void> {
+    const handle = await this.ports.compute.provision(this.config.spec);
+    await this.ports.compute.powerOn(handle);
+    return this.announceLit(handle);
+  }
+
+  private async wakeUp(): Promise<void> {
+    const ctx = await wake(this.hibernationPorts('unused'), { spec: this.config.spec }, { archiveId: this.config.archiveId });
+    return this.announceLit(ctx.handle);
+  }
+
+  private async rest(): Promise<void> {
+    // Admin force-stop (ADR 0012 D5.2): a non-graceful power-off; Palworld's autosave covers the world.
+    await this.ports.compute.powerOff(this.currentHandle, { forced: true });
+    return this.ports.reply('💤 Forced the bonfire to rest (powered off; relied on autosave).');
+  }
+
+  private async hibernateNow(): Promise<void> {
+    const state = await this.ports.compute.getState(this.currentHandle);
+    if (state.tag !== 'Running' || state.address === undefined) {
+      return this.ports.reply('⚠️ The bonfire must be lit (with an address) to hibernate it gracefully.');
+    }
+    await hibernate(
+      this.hibernationPorts(hostOf(state.address)),
+      { spec: this.config.spec, handle: this.currentHandle },
+      { archiveId: this.config.archiveId, graceSeconds: this.config.graceSeconds },
+    );
+    return this.ports.reply(`🌌 Hibernated to \`${this.config.archiveId}\`; VM + disk destroyed.`);
+  }
+
+  private async destroy(): Promise<void> {
+    await this.ports.compute.destroy(this.currentHandle);
+    return this.ports.reply('💥 Destroyed the bonfire (VM + disk, no archive).');
+  }
+
+  // --- helpers ---
+
+  private async announceLit(handle: ComputeHandle = this.currentHandle): Promise<void> {
+    const state = await this.ports.compute.getState(handle);
+    if (state.tag === 'Running' && state.address !== undefined) {
+      return this.ports.reply(`🔥 The bonfire is lit at \`${state.address}\`.`);
+    }
+    return this.ports.reply('🔥 The bonfire is being lit; the address will follow shortly.');
+  }
+
+  private hibernationPorts(host: string): { compute: ComputePort; game: GameServerPort; archive: ArchivePort } {
+    return { compute: this.ports.compute, game: this.ports.gameAt(host), archive: this.ports.archive };
+  }
+}
+
+function addressOf(state: Extract<ComputeState, { tag: 'Running' }>): string {
+  return state.address ?? 'unknown address';
+}
+
+// Strip the port off an `ip:port` address to get the host the REST client connects to. `indexOf`
+// (not split) so there is no unreachable `?? fallback` branch for the 100% gate.
+function hostOf(address: string): string {
+  const colon = address.indexOf(':');
+  return colon === -1 ? address : address.slice(0, colon);
+}
+
+function messageOf(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}
+
+// Unreachable exhaustiveness guard; whole function ignored so it is not an uncovered function.
+/* v8 ignore start */
+function assertNever(x: never): never {
+  throw new Error(`comms-discord: unhandled variant ${JSON.stringify(x)}`);
+}
+/* v8 ignore stop */

@@ -17,6 +17,11 @@ export default defineConfig({
         'packages/core/src/**/*.ts',
         'packages/runtime/src/**/*.ts', // port-agnostic watch runtime (WatchEngine + runWatch); clock injected -> unit-testable
         'packages/adapters/comms-console/src/**/*.ts',
+        'packages/adapters/comms-discord/src/format.ts', // pure notification formatter
+        'packages/adapters/comms-discord/src/discord-notifier.ts', // injectable HTTP -> unit-testable
+        'packages/adapters/comms-discord/src/parse.ts', // pure interaction -> intent parser
+        'packages/adapters/comms-discord/src/command-handler.ts', // request/response handler; ports injected -> unit-testable
+        'packages/adapters/comms-discord/src/commands.ts', // slash command definitions (data)
         'packages/adapters/compute-docker/src/mapping.ts', // pure shape logic; docker-compute.ts is I/O (integration)
         'packages/adapters/compute-gce/src/mapping.ts', // pure status mapping; gce-compute.ts is I/O (integration)
         'packages/adapters/compute-gce/src/startup-script.ts', // pure startup-script builder; gce-compute.ts is I/O

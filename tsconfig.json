@@ -8,6 +8,7 @@
     { "path": "packages/adapters/compute-docker" },
     { "path": "packages/adapters/game-palworld" },
     { "path": "packages/adapters/comms-console" },
+    { "path": "packages/adapters/comms-discord" },
     { "path": "packages/adapters/archive-local" },
     { "path": "packages/adapters/archive-gcs" },
     { "path": "packages/adapters/compute-gce" },
