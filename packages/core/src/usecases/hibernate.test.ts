@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hibernate, wake, type HibernationPorts } from './hibernate.js';
+import { coldStore, hibernate, wake, type HibernationPorts } from './hibernate.js';
 import type { ComputeHandle, ComputePort, ComputeSpec } from '../ports/compute.js';
 import type { GameServerPort } from '../ports/game.js';
 import type { ArchivePort, StateBlob } from '../ports/archive.js';
@@ -99,6 +99,28 @@ describe('hibernate', () => {
   it('throws when there is no provisioned handle', async () => {
     const { ports, calls } = makePorts(blobOf('a'), blobOf('b'));
     await expect(hibernate(ports, { spec }, { archiveId: 'pal', graceSeconds: 30 })).rejects.toThrow(/handle/);
+    expect(calls).toEqual([]); // nothing ran — the handle check precedes the save
+  });
+});
+
+describe('coldStore', () => {
+  it('powers off, exports, archives, then destroys — no game save (the server is already stopped)', async () => {
+    const exported = blobOf('world');
+    const { ports, calls, rec } = makePorts(exported, blobOf('unused'));
+    const ctx = await coldStore(ports, { spec, handle }, { archiveId: 'pal' });
+    expect(calls).toEqual([
+      'powerOff:container-1:graceful',
+      'exportState:container-1',
+      'archive.save:pal',
+      'destroy:container-1',
+    ]);
+    expect(rec.saved).toBe(exported); // the exported blob is exactly what gets archived
+    expect(ctx).toEqual({ spec }); // handle dropped — nothing is provisioned anymore
+  });
+
+  it('throws when there is no provisioned handle', async () => {
+    const { ports, calls } = makePorts(blobOf('a'), blobOf('b'));
+    await expect(coldStore(ports, { spec }, { archiveId: 'pal' })).rejects.toThrow(/handle/);
     expect(calls).toEqual([]); // nothing ran
   });
 });
