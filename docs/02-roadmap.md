@@ -104,6 +104,23 @@ and the Discord app registration are **batched into the cloud run**, like every 
 
 Reproducible provisioning (IaC) and a low-frequency Cloud Scheduler watchdog that catches a leaked VM if
 the in-VM idle watcher ever dies (an orphan VM = a cost leak) — defence in depth over the control plane.
+It also realizes **auto-hibernate-on-idle** (idle cost ≈zero with no operator), the scope ADR 0010 D2
+deferred here.
+
+Design recorded in **ADR 0013**: (D1) IaC is **Terraform** with remote state in GCS; (D2) the
+**ownership boundary is lifetime** — Terraform owns the *static platform* (APIs, save bucket, VM service
+account + least-privilege role, IAM, firewall, watchdog resources), while `palworld-gce` keeps owning the
+*ephemeral per-server* VM+disk (created at `kindle`, destroyed at `hibernate`); the hand-created resources
+are adopted via `terraform import`, superseding the manual `gcloud` runbook. (D3) the watchdog is a
+**Cloud Scheduler → Cloud Run** sweep (new composition root `apps/bonfire-watchdog`) that **composes the
+same `core` use-cases + `GceCompute`/`GcsArchive`** — it adds only the sweep *policy*. (D4) two triggers:
+`TERMINATED` past a grace → cold-store (export+destroy, idle ≈zero); `RUNNING` + stale heartbeat →
+force-stop (the leak backstop). (D5) the **GCS heartbeat** (ADR 0012 D5.1, types-only until now) becomes
+real here — a publisher in `palworld-gce-agent` + a GCS-backed `HeartbeatReader`, freshness read from the
+GCS object's server-side update time — pulled forward from Milestone 4 because the leak signal needs it.
+
+Built and reviewed dry (Terraform `plan`/`preview` and unit-gated TS); the real `apply` + a live sweep are
+**batched and billable**, like every prior cloud milestone.
 
 ## Criterion for "proven abstraction" (Milestone 6)
 

@@ -21,3 +21,4 @@ When a decision is superseded, add a new ADR and set the old one's `status` to `
 | [0010](0010-control-plane-realization.md) | Control-plane realization: in-VM auto-rest, external hibernate (refines 0008, 0009) | accepted |
 | [0011](0011-in-vm-agent-deployment-iam-firewall.md) | In-VM agent deployment (sidecar), IAM (stop+get on self), firewall (refines 0008, 0010) | accepted |
 | [0012](0012-communication-control-plane-topology.md) | Communication control-plane topology: two-tier Discord, request/response front door, decoupled outbound (refines 0008, 0010, 0011) | accepted |
+| [0013](0013-reproducible-infra-and-idle-leak-watchdog.md) | Reproducible infrastructure (Terraform) and the idle/leak watchdog (refines 0008, 0010, 0011, 0012) | accepted |
