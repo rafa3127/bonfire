@@ -3,6 +3,13 @@
 
 export const TEST_SUPPORT_PACKAGE = '@bonfire/test-support' as const;
 
-export { FakeCompute, FakeGameServer, FakeComms, FakeArchive } from './fakes/index.js';
-export type { FakeComputeOptions } from './fakes/index.js';
-export { computeContract, gameContract, commsContract, archiveContract } from './contracts/index.js';
+export { FakeCompute, FakeGameServer, FakeComms, FakeArchive, FakeHeartbeat } from './fakes/index.js';
+export type { FakeComputeOptions, FakeHeartbeatOptions } from './fakes/index.js';
+export {
+  computeContract,
+  gameContract,
+  commsContract,
+  archiveContract,
+  heartbeatContract,
+} from './contracts/index.js';
+export type { HeartbeatSubject, HeartbeatContractOptions } from './contracts/index.js';

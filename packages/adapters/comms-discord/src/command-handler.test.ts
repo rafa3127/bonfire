@@ -8,7 +8,7 @@ import type {
 } from '@bonfire/core';
 import { FakeArchive, FakeGameServer } from '@bonfire/test-support';
 import { CommandHandler, type CommandHandlerPorts } from './command-handler.js';
-import type { Heartbeat, HeartbeatReader } from './heartbeat.js';
+import type { Heartbeat, HeartbeatRecord, HeartbeatReader } from '@bonfire/heartbeat';
 import type { CommandIntent, CommandTier } from './parse.js';
 
 const SPEC: ComputeSpec = {
@@ -74,8 +74,10 @@ class StubCompute {
 
 class FakeHeartbeat implements HeartbeatReader {
   constructor(private readonly beat: Heartbeat | null) {}
-  read(_id: string): Promise<Heartbeat | null> {
-    return Promise.resolve(this.beat);
+  read(_id: string): Promise<HeartbeatRecord | null> {
+    // publishedAt is irrelevant to the Discord front door (it only reads content); a fixed value keeps
+    // these tests deterministic. The watchdog, which DOES care about freshness, is tested separately.
+    return Promise.resolve(this.beat === null ? null : { heartbeat: this.beat, publishedAt: new Date(0) });
   }
 }
 

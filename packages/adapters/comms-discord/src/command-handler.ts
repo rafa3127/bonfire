@@ -13,8 +13,8 @@ import type {
   ComputeState,
   GameServerPort,
 } from '@bonfire/core';
+import type { HeartbeatReader } from '@bonfire/heartbeat';
 import type { CommandIntent, ParsedCommand } from './parse.js';
-import type { HeartbeatReader } from './heartbeat.js';
 
 export interface CommandHandlerPorts {
   readonly compute: ComputePort;
@@ -105,7 +105,7 @@ export class CommandHandler {
     const state = await this.ports.compute.getState(this.currentHandle);
     switch (state.tag) {
       case 'Running': {
-        const beat = await this.ports.heartbeat.read(this.config.archiveId);
+        const beat = (await this.ports.heartbeat.read(this.config.archiveId))?.heartbeat ?? null;
         const count = beat?.players.length ?? 0;
         return this.ports.reply(`🔥 Lit at \`${addressOf(state)}\` — ${count} online.`);
       }
@@ -124,7 +124,7 @@ export class CommandHandler {
   }
 
   private async who(): Promise<void> {
-    const beat = await this.ports.heartbeat.read(this.config.archiveId);
+    const beat = (await this.ports.heartbeat.read(this.config.archiveId))?.heartbeat ?? null;
     if (beat === null || !beat.online) {
       return this.ports.reply('🌑 The bonfire is dark — nobody is around.');
     }

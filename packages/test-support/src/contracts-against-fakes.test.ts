@@ -1,8 +1,14 @@
 // Runs the reusable port contracts against the fakes (unit). The same `*Contract` functions run
 // against the real adapters in their *.integration.test.ts files.
 
-import { archiveContract, commsContract, computeContract, gameContract } from './contracts/index.js';
-import { FakeArchive, FakeComms, FakeCompute, FakeGameServer } from './fakes/index.js';
+import {
+  archiveContract,
+  commsContract,
+  computeContract,
+  gameContract,
+  heartbeatContract,
+} from './contracts/index.js';
+import { FakeArchive, FakeComms, FakeCompute, FakeGameServer, FakeHeartbeat } from './fakes/index.js';
 
 computeContract('FakeCompute', () => new FakeCompute(), {
   // a published port so the address assertion runs in the unit suite too
@@ -18,3 +24,5 @@ gameContract('FakeGameServer', () => {
 commsContract('FakeComms', () => new FakeComms());
 
 archiveContract('FakeArchive', () => new FakeArchive());
+
+heartbeatContract('FakeHeartbeat', () => new FakeHeartbeat());

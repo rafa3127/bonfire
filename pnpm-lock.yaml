@@ -154,6 +154,9 @@ importers:
       '@bonfire/core':
         specifier: workspace:*
         version: link:../../core
+      '@bonfire/heartbeat':
+        specifier: workspace:*
+        version: link:../../heartbeat
     devDependencies:
       '@bonfire/test-support':
         specifier: workspace:*
@@ -203,6 +206,12 @@ importers:
 
   packages/core: {}
 
+  packages/heartbeat:
+    dependencies:
+      '@bonfire/core':
+        specifier: workspace:*
+        version: link:../core
+
   packages/runtime:
     dependencies:
       '@bonfire/core':
@@ -218,6 +227,9 @@ importers:
       '@bonfire/core':
         specifier: workspace:*
         version: link:../core
+      '@bonfire/heartbeat':
+        specifier: workspace:*
+        version: link:../heartbeat
       vitest:
         specifier: ^3.0.0
         version: 3.2.6(@types/node@24.13.2)

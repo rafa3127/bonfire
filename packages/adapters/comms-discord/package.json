@@ -16,7 +16,8 @@
     "clean": "tsc -b --clean"
   },
   "dependencies": {
-    "@bonfire/core": "workspace:*"
+    "@bonfire/core": "workspace:*",
+    "@bonfire/heartbeat": "workspace:*"
   },
   "devDependencies": {
     "@bonfire/test-support": "workspace:*"
