@@ -11,9 +11,10 @@ import type { ComputeHandle, ComputeSpec } from '@bonfire/core';
 import { ConsoleComms } from '@bonfire/comms-console';
 import { GceCompute, SelfCompute, fetchSelfIdentity, type FetchLike } from '@bonfire/compute-gce';
 import { PalworldServer } from '@bonfire/game-palworld';
+import { GcsHeartbeat } from '@bonfire/heartbeat-gcs';
 import { WatchEngine } from '@bonfire/runtime';
 import { loadConfig } from './config.js';
-import { runAgent } from './run-agent.js';
+import { runAgent, type HeartbeatWiring } from './run-agent.js';
 
 const LOCALHOST = '127.0.0.1';
 
@@ -41,10 +42,23 @@ async function main(): Promise<void> {
   const spec: ComputeSpec = { name: identity.instanceName, image: 'in-vm-self', env: {}, ports: [], volumes: [] };
   const engine = new WatchEngine({ compute, game, comms }, config.session, spec);
 
-  // 3. Watch the live server and, on sustained inactivity, save + stop this VM (the orchestration is
+  // 3. Optional heartbeat: when a bucket is configured, publish player status each poll (ADR 0013 D5)
+  //    so the watchdog + Discord can see liveness/roster without reaching the firewalled REST. The
+  //    agent's ADC (the VM service account) authenticates the write. Keyed by the instance name.
+  let heartbeat: HeartbeatWiring | undefined;
+  if (config.heartbeat !== undefined) {
+    const publisher = new GcsHeartbeat(config.heartbeat.bucket, { prefix: config.heartbeat.prefix });
+    heartbeat = { publisher, game, serverId: identity.instanceName };
+    process.stdout.write(`agent: publishing heartbeat to gs://${config.heartbeat.bucket}/${config.heartbeat.prefix}\n`);
+  }
+
+  // 4. Watch the live server and, on sustained inactivity, save + stop this VM (the orchestration is
   //    factored into runAgent so it is testable with fakes). This call may not resolve — the OS kills
   //    us as the instance powers off.
-  await runAgent(engine, compute, self, { pollIntervalMs: config.pollIntervalMs });
+  await runAgent(engine, compute, self, {
+    pollIntervalMs: config.pollIntervalMs,
+    ...(heartbeat !== undefined ? { heartbeat } : {}),
+  });
   process.stdout.write(`agent: ${engine.currentState.tag} -> VM '${self.id}' stopping\n`);
 }
 

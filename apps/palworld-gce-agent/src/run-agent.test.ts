@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { ComputeHandle, ComputePort, ComputeSpec, ComputeState, SessionConfig, StateBlob } from '@bonfire/core';
-import { FakeComms, FakeGameServer } from '@bonfire/test-support';
+import type { HeartbeatPublisher } from '@bonfire/heartbeat';
+import { FakeComms, FakeGameServer, FakeHeartbeat } from '@bonfire/test-support';
 import { SelfCompute } from '@bonfire/compute-gce';
-import { WatchEngine } from '@bonfire/runtime';
-import { isWatching, runAgent } from './run-agent.js';
+import { type Pollable, WatchEngine } from '@bonfire/runtime';
+import { HeartbeatPublishingPoll, isWatching, runAgent } from './run-agent.js';
 
 const SELF: ComputeHandle = { id: 'palworld' };
 const spec: ComputeSpec = { name: 'palworld', image: 'in-vm-self', env: {}, ports: [], volumes: [] };
@@ -86,5 +87,56 @@ describe('runAgent', () => {
 
     // If runAgent tried to provision/powerOn the delegate, RunningInstance would reject and fail this.
     await expect(runAgent(engine, compute, SELF, { pollIntervalMs: 1, now, sleep: async () => {} })).resolves.toBeUndefined();
+  });
+});
+
+describe('HeartbeatPublishingPoll', () => {
+  // A Pollable that just records when it was polled, standing in for the WatchEngine.
+  class StubPoll implements Pollable {
+    readonly polls: Date[] = [];
+    async poll(now: Date): Promise<void> {
+      this.polls.push(now);
+    }
+  }
+
+  const NOW = new Date('2026-06-30T12:00:00.000Z');
+
+  it('polls the inner target, then publishes the live roster', async () => {
+    const inner = new StubPoll();
+    const game = new FakeGameServer();
+    game.setPlayers([{ name: 'Ash' }, { name: 'Solaire' }]);
+    const hb = new FakeHeartbeat();
+    const poll = new HeartbeatPublishingPoll(inner, { publisher: hb, game, serverId: 'palworld' });
+
+    await poll.poll(NOW);
+
+    expect(inner.polls).toEqual([NOW]); // the domain poll still ran
+    const rec = await hb.read('palworld');
+    expect(rec?.heartbeat).toEqual({ online: true, players: [{ name: 'Ash' }, { name: 'Solaire' }] });
+  });
+
+  it('publishes offline with no players when the server is unreachable', async () => {
+    const game = new FakeGameServer();
+    game.setPlayers([{ name: 'Ash' }]);
+    game.setReachable(false);
+    const hb = new FakeHeartbeat();
+    const poll = new HeartbeatPublishingPoll(new StubPoll(), { publisher: hb, game, serverId: 'palworld' });
+
+    await poll.poll(NOW);
+
+    expect((await hb.read('palworld'))?.heartbeat).toEqual({ online: false, players: [] });
+  });
+
+  it('is best-effort: a publish failure never breaks the poll', async () => {
+    const inner = new StubPoll();
+    const failing: HeartbeatPublisher = { publish: () => Promise.reject(new Error('gcs down')) };
+    const poll = new HeartbeatPublishingPoll(inner, {
+      publisher: failing,
+      game: new FakeGameServer(),
+      serverId: 'palworld',
+    });
+
+    await expect(poll.poll(NOW)).resolves.toBeUndefined();
+    expect(inner.polls).toEqual([NOW]); // the watch loop kept going
   });
 });

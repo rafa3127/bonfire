@@ -11,7 +11,9 @@
     { "path": "../../packages/test-support" },
     { "path": "../../packages/adapters/compute-gce" },
     { "path": "../../packages/adapters/game-palworld" },
-    { "path": "../../packages/adapters/comms-console" }
+    { "path": "../../packages/adapters/comms-console" },
+    { "path": "../../packages/heartbeat" },
+    { "path": "../../packages/adapters/heartbeat-gcs" }
   ],
   "include": ["src/**/*.ts"],
   "exclude": ["dist", "**/*.test.ts", "**/*.integration.test.ts"]

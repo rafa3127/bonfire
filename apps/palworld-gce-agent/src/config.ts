@@ -19,12 +19,19 @@ const EnvSchema = z.object({
   DOUSING_TIMEOUT_MS: z.coerce.number().int().positive().default(120_000),
   UNREACHABLE_GRACE_MS: z.coerce.number().int().positive().default(120_000),
   GRACE_SECONDS: z.coerce.number().int().nonnegative().default(30),
+
+  // Player-status heartbeat (ADR 0013 D5). When HEARTBEAT_BUCKET is set, the agent publishes a heartbeat
+  // each poll to that GCS bucket, so the firewalled REST stays private yet the watchdog + Discord front
+  // door can see liveness/roster. Unset (e.g. a local smoke run) -> no publishing.
+  HEARTBEAT_BUCKET: z.string().min(1).optional(),
+  HEARTBEAT_PREFIX: z.string().default('heartbeats/'),
 });
 
 export interface AgentConfig {
   session: SessionConfig;
   game: { restPort: number; adminPassword: string };
   pollIntervalMs: number;
+  heartbeat?: { bucket: string; prefix: string };
 }
 
 export function loadConfig(env: Record<string, string | undefined>): AgentConfig {
@@ -39,5 +46,8 @@ export function loadConfig(env: Record<string, string | undefined>): AgentConfig
     },
     game: { restPort: e.REST_PORT, adminPassword: e.ADMIN_PASSWORD },
     pollIntervalMs: e.POLL_INTERVAL_MS,
+    ...(e.HEARTBEAT_BUCKET !== undefined
+      ? { heartbeat: { bucket: e.HEARTBEAT_BUCKET, prefix: e.HEARTBEAT_PREFIX } }
+      : {}),
   };
 }

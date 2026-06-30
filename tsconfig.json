@@ -13,6 +13,7 @@
     { "path": "packages/adapters/archive-local" },
     { "path": "packages/adapters/archive-gcs" },
     { "path": "packages/adapters/compute-gce" },
+    { "path": "packages/adapters/heartbeat-gcs" },
     { "path": "apps/palworld-local" },
     { "path": "apps/palworld-gce" },
     { "path": "apps/palworld-gce-agent" }

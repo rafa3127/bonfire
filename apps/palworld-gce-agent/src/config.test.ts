@@ -33,4 +33,16 @@ describe('agent loadConfig', () => {
     expect(config.session.emberGraceMs).toBe(120_000);
     expect(config.session.defaultGraceSeconds).toBe(0);
   });
+
+  it('omits the heartbeat when no bucket is configured (local smoke)', () => {
+    expect(loadConfig({ ADMIN_PASSWORD: 'secret' }).heartbeat).toBeUndefined();
+  });
+
+  it('enables the heartbeat (with a default prefix) when a bucket is set', () => {
+    const config = loadConfig({ ADMIN_PASSWORD: 'secret', HEARTBEAT_BUCKET: 'beats' });
+    expect(config.heartbeat).toEqual({ bucket: 'beats', prefix: 'heartbeats/' });
+
+    const custom = loadConfig({ ADMIN_PASSWORD: 'secret', HEARTBEAT_BUCKET: 'beats', HEARTBEAT_PREFIX: 'hb/' });
+    expect(custom.heartbeat).toEqual({ bucket: 'beats', prefix: 'hb/' });
+  });
 });

@@ -101,6 +101,14 @@ the export tar; the object's `updated` metadata is server-authoritative and free
 **app-level** concern (an injectable port at the composition roots), not a `core` port — consistent with
 ADR 0012 — so `core` is untouched by D5.
 
+Publishing has an **IAM consequence that refines ADR 0011 D2**: the in-VM agent now needs object write,
+which the stop+get-only VM service account did not have. To keep that grant away from durable world
+saves, heartbeats live in a **separate, throwaway bucket** (a 1-day lifecycle reaps orphans), and the SA
+gets `roles/storage.objectUser` (overwrite needs create + delete) **on the heartbeat bucket only**. The
+worst a compromised VM can do with it is scribble on transient status blobs; world archives stay
+unreachable to it. This is the one bucket-level binding that is static (the SA and bucket exist whether
+or not a server is lit), so it lives in Terraform — unlike the per-instance stop+get binding (D2/0011).
+
 ## Alternatives considered
 
 - **Pulumi-TS instead of Terraform.** Keeps one language across infra + watchdog. Rejected: the watchdog

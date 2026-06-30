@@ -65,6 +65,12 @@ importers:
       '@bonfire/game-palworld':
         specifier: workspace:*
         version: link:../../packages/adapters/game-palworld
+      '@bonfire/heartbeat':
+        specifier: workspace:*
+        version: link:../../packages/heartbeat
+      '@bonfire/heartbeat-gcs':
+        specifier: workspace:*
+        version: link:../../packages/adapters/heartbeat-gcs
       '@bonfire/runtime':
         specifier: workspace:*
         version: link:../../packages/runtime
@@ -199,6 +205,22 @@ importers:
       zod:
         specifier: ^3.23.0
         version: 3.25.76
+    devDependencies:
+      '@bonfire/test-support':
+        specifier: workspace:*
+        version: link:../../test-support
+
+  packages/adapters/heartbeat-gcs:
+    dependencies:
+      '@bonfire/core':
+        specifier: workspace:*
+        version: link:../../core
+      '@bonfire/heartbeat':
+        specifier: workspace:*
+        version: link:../../heartbeat
+      '@google-cloud/storage':
+        specifier: ^7.0.0
+        version: 7.21.0
     devDependencies:
       '@bonfire/test-support':
         specifier: workspace:*
