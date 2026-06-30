@@ -256,6 +256,19 @@ importers:
         specifier: ^3.0.0
         version: 3.2.6(@types/node@24.13.2)
 
+  packages/watchdog:
+    dependencies:
+      '@bonfire/core':
+        specifier: workspace:*
+        version: link:../core
+      '@bonfire/heartbeat':
+        specifier: workspace:*
+        version: link:../heartbeat
+    devDependencies:
+      '@bonfire/test-support':
+        specifier: workspace:*
+        version: link:../test-support
+
 packages:
 
   '@ampproject/remapping@2.3.0':

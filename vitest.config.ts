@@ -16,6 +16,8 @@ export default defineConfig({
       include: [
         'packages/core/src/**/*.ts',
         'packages/runtime/src/**/*.ts', // port-agnostic watch runtime (WatchEngine + runWatch); clock injected -> unit-testable
+        'packages/watchdog/src/policy.ts', // pure sweep policy (ADR 0013 D4)
+        'packages/watchdog/src/sweep.ts', // sweep orchestration; ports injected -> unit-testable
         'packages/adapters/comms-console/src/**/*.ts',
         'packages/adapters/comms-discord/src/format.ts', // pure notification formatter
         'packages/adapters/comms-discord/src/discord-notifier.ts', // injectable HTTP -> unit-testable

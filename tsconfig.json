@@ -4,6 +4,7 @@
   "references": [
     { "path": "packages/core" },
     { "path": "packages/heartbeat" },
+    { "path": "packages/watchdog" },
     { "path": "packages/runtime" },
     { "path": "packages/test-support" },
     { "path": "packages/adapters/compute-docker" },
