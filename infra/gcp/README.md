@@ -9,7 +9,8 @@ least-privilege VM service account + custom role, and the game firewall rule.
 The line is **lifetime**, not resource type:
 
 - **Terraform owns what exists when no server is lit** — APIs, the save bucket, the VM service account +
-  custom role, the firewall rule, and (later increment) the watchdog (Cloud Run + Cloud Scheduler).
+  custom role, the firewall rule, the image repository, and the watchdog (Cloud Run + Cloud Scheduler +
+  its identities).
 - **`palworld-gce` (the adapter) owns the ephemeral per-server resources** — the VM and its data disk,
   created at `kindle` and destroyed at `hibernate`. Terraform must never manage a per-server VM, or its
   state would thrash on every kindle/rest cycle. The per-instance IAM binding (granting the SA stop+get
@@ -73,7 +74,21 @@ and confirm it is clean (no drift).
 | `storage.tf` | The world-save bucket + the separate (throwaway) heartbeat bucket |
 | `iam.tf` | VM service account + self-stop role + heartbeat-write on the heartbeat bucket only |
 | `firewall.tf` | The `udp:8211` game rule (REST/RCON stay closed) |
-| `outputs.tf` | Values the composition roots consume (SA email, bucket) |
+| `registry.tf` | Artifact Registry repository for the agent/watchdog images (pushed by the operator, not Terraform) |
+| `watchdog.tf` | The sweep plane (ADR 0013 D3/D4): runtime + invoker SAs, their IAM, the Cloud Run service, the Scheduler job |
+| `outputs.tf` | Values the composition roots consume (SA email, buckets, watchdog URL, image repo) |
 
-The watchdog resources (Cloud Run service, Cloud Scheduler job, their IAM) land in a later increment of
-this milestone, once `apps/bonfire-watchdog` exists.
+## Watchdog notes (increment 2)
+
+- **Ordering at apply time:** the Cloud Run service references `watchdog_image`, so build + push the
+  watchdog image first (see `apps/bonfire-watchdog/README.md`; the `image_repository` output gives the
+  push prefix — the repository itself can be applied on its own with `-target` if needed).
+- **Auth model:** the service is network-open but IAM-closed — only the invoker SA holds `run.invoker`,
+  and the Scheduler authenticates with an OIDC token minted as that SA. The app has no token logic.
+- **The runtime SA is the external actor** (ADR 0010 D4): `compute.instanceAdmin.v1` at project level
+  (stop leaks; create/destroy the hibernate reader worker; push the `gcloud compute ssh` key),
+  `objectUser` on the save bucket (write archives), `objectViewer` on the heartbeat bucket. Distinct
+  from the game-VM SA, which keeps its stop+get-only posture.
+- **SSH dependency:** the hibernate path SSHes into the reader worker over its public IP; on the default
+  network this rides the pre-created `default-allow-ssh` rule. A hardened custom network must allow
+  `tcp:22` to the reader (or the batched run will surface it).
