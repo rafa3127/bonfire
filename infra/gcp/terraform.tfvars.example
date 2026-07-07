@@ -9,6 +9,16 @@ heartbeat_bucket_name = "your-project-heartbeat-bucket" # separate, throwaway he
 # then point this at it — the `image_repository` output gives the push prefix.
 watchdog_image = "us-east1-docker.pkg.dev/your-gcp-project/bonfire/watchdog:latest"
 
+# Discord front door (increment 3, ADR 0014). Image + the Discord application's identifiers (Developer
+# Portal); ADMIN_PASSWORD feeds the game container + agent REST access (sensitive - lives in TF state).
+discord_image      = "us-east1-docker.pkg.dev/your-gcp-project/bonfire/discord:latest"
+discord_public_key = "your-64-hex-char-application-public-key"
+discord_app_id     = "your-application-id"
+admin_password     = "your-game-admin-password"
+# discord_channel_webhook_url = "https://discord.com/api/webhooks/<id>/<token>"  # D6 announcements
+# discord_channel_id          = "your-channel-id"                               # channel -> server routing
+# agent_image                 = "us-east1-docker.pkg.dev/your-gcp-project/bonfire/agent:latest"
+
 # Optional overrides (defaults match the compute-gce adapter; change only if you changed the adapter):
 # region                = "us-east1"
 # game_zone             = "us-central1-a"   # the zone the watchdog sweeps; must match palworld-gce

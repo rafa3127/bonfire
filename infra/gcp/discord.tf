@@ -1,0 +1,148 @@
+# The Discord front door (ADR 0014) — the external, always-available control plane: a Cloud Run
+# webhook service Discord posts interactions to. Static platform (ownership boundary, ADR 0013 D2).
+#
+# The auth model INVERTS the watchdog's (ADR 0014 D2): Discord cannot present OIDC, so run.invoker is
+# open to allUsers and the app verifies every request's Ed25519 signature against the application
+# public key. There is no invoker SA here — the signature IS the authentication.
+
+resource "google_service_account" "discord" {
+  account_id   = var.discord_service_account_id
+  display_name = "Bonfire Discord front door (Cloud Run runtime: the operator's actor)"
+
+  depends_on = [google_project_service.enabled]
+}
+
+# The same external-actor compute powers as the watchdog (ADR 0010 D4): kindle/wake provision VMs and
+# their disks, hibernate exports via the reader worker and destroys, rest stops. See watchdog.tf for
+# why instanceAdmin.v1 over a hand-rolled custom role.
+resource "google_project_iam_member" "discord_compute" {
+  project = var.project_id
+  role    = "roles/compute.instanceAdmin.v1"
+  member  = "serviceAccount:${google_service_account.discord.email}"
+}
+
+# Unlike the watchdog, this host PROVISIONS game VMs that run as the least-privilege VM SA (ADR 0011
+# D2) — and creating an instance with an attached SA requires actAs on that SA.
+resource "google_service_account_iam_member" "discord_act_as_vm" {
+  service_account_id = google_service_account.vm.name
+  role               = "roles/iam.serviceAccountUser"
+  member             = "serviceAccount:${google_service_account.discord.email}"
+}
+
+# wake READS world archives, cold hibernate WRITES them (overwrite = create + delete) -> objectUser.
+resource "google_storage_bucket_iam_member" "discord_archive_user" {
+  bucket = google_storage_bucket.saves.name
+  role   = "roles/storage.objectUser"
+  member = "serviceAccount:${google_service_account.discord.email}"
+}
+
+# /status and /who read the agent-published heartbeat (ADR 0012 D5.1) — read-only.
+resource "google_storage_bucket_iam_member" "discord_heartbeat_reader" {
+  bucket = google_storage_bucket.heartbeats.name
+  role   = "roles/storage.objectViewer"
+  member = "serviceAccount:${google_service_account.discord.email}"
+}
+
+resource "google_cloud_run_v2_service" "discord" {
+  name     = "bonfire-discord"
+  location = var.region
+
+  # Disposable: recreating the service costs nothing (worlds live in GCS, config lives here).
+  deletion_protection = false
+
+  ingress = "INGRESS_TRAFFIC_ALL" # Discord posts from the public internet; auth is the Ed25519 check
+
+  template {
+    service_account = google_service_account.discord.email
+
+    scaling {
+      max_instance_count = 1 # one game, one operator surface; no fan-out to coordinate
+    }
+
+    # Interactions are answered in <3s (the DEFERRED ack). The minutes-long work — an ignition, a
+    # cold hibernate — rides the instance AFTER the response, which is why cpu_idle=false below
+    # (instance-based billing, ADR 0014 D3): the CPU stays allocated between requests.
+    timeout = "60s"
+
+    containers {
+      image = var.discord_image
+
+      env {
+        name  = "DISCORD_PUBLIC_KEY"
+        value = var.discord_public_key
+      }
+      env {
+        name  = "DISCORD_APP_ID"
+        value = var.discord_app_id
+      }
+      dynamic "env" {
+        for_each = var.discord_channel_webhook_url == null ? [] : [var.discord_channel_webhook_url]
+        content {
+          name  = "DISCORD_CHANNEL_WEBHOOK_URL"
+          value = env.value
+        }
+      }
+      dynamic "env" {
+        for_each = var.discord_channel_id == null ? [] : [var.discord_channel_id]
+        content {
+          name  = "DISCORD_CHANNEL_ID"
+          value = env.value
+        }
+      }
+      env {
+        name  = "ADMIN_PASSWORD"
+        value = var.admin_password
+      }
+      env {
+        name  = "GCP_PROJECT"
+        value = var.project_id
+      }
+      env {
+        name  = "GCP_ZONE"
+        value = var.game_zone
+      }
+      env {
+        name  = "GCS_BUCKET"
+        value = google_storage_bucket.saves.name
+      }
+      env {
+        name  = "HEARTBEAT_BUCKET"
+        value = google_storage_bucket.heartbeats.name
+      }
+      env {
+        name  = "NETWORK_TAG"
+        value = var.game_network_tag
+      }
+      env {
+        name  = "VM_SERVICE_ACCOUNT"
+        value = google_service_account.vm.email
+      }
+      dynamic "env" {
+        for_each = var.agent_image == null ? [] : [var.agent_image]
+        content {
+          name  = "AGENT_IMAGE"
+          value = env.value
+        }
+      }
+
+      resources {
+        limits = {
+          cpu    = "1"
+          memory = "512Mi" # wake/hibernate STREAM the tar; nothing buffers a world in memory
+        }
+        cpu_idle = false # ADR 0014 D3: keep the CPU after the ack so the deferred work is not throttled
+      }
+    }
+  }
+
+  depends_on = [google_project_service.enabled]
+}
+
+# Public at the IAM layer, by necessity (ADR 0014 D2): Discord is the caller and cannot authenticate
+# to GCP. Every request is Ed25519-verified in the app before any parsing.
+resource "google_cloud_run_v2_service_iam_member" "discord_public" {
+  name     = google_cloud_run_v2_service.discord.name
+  location = google_cloud_run_v2_service.discord.location
+  role     = "roles/run.invoker"
+  member   = "allUsers"
+}

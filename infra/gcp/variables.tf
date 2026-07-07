@@ -96,3 +96,51 @@ variable "image_repository_id" {
   type        = string
   default     = "bonfire"
 }
+
+# --- Discord front door (increment 3, ADR 0014) ---
+
+variable "discord_image" {
+  description = "Container image for the Discord front-door Cloud Run service (apps/palworld-discord-gce). Push it before apply."
+  type        = string
+}
+
+variable "discord_service_account_id" {
+  description = "Account id (local part) of the Discord front door's runtime service account."
+  type        = string
+  default     = "bonfire-discord"
+}
+
+variable "discord_public_key" {
+  description = "The Discord application's Ed25519 public key (hex, from the Developer Portal) — the app verifies every interaction against it."
+  type        = string
+}
+
+variable "discord_app_id" {
+  description = "The Discord application id (used to PATCH the deferred reply's @original)."
+  type        = string
+}
+
+variable "discord_channel_webhook_url" {
+  description = "Channel webhook URL for out-of-band announcements (the D6 'ready to join'). Null disables announcements."
+  type        = string
+  default     = null
+  sensitive   = true # the token in the URL lets anyone post to the channel
+}
+
+variable "discord_channel_id" {
+  description = "When set, the front door only serves interactions from this channel (single-entry channel -> server routing)."
+  type        = string
+  default     = null
+}
+
+variable "admin_password" {
+  description = "The game server's admin password: feeds the container env at provision and the agent's REST access. Lives in TF state (access-controlled bucket); Secret Manager is the recorded follow-up."
+  type        = string
+  sensitive   = true
+}
+
+variable "agent_image" {
+  description = "In-VM idle-watch agent image (ADR 0011). Null provisions game-only VMs (no auto-rest) — set it for the real platform."
+  type        = string
+  default     = null
+}

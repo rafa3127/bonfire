@@ -1,0 +1,66 @@
+# Runbook — Milestone 4 batched cloud verification (Discord front door)
+
+**Design:** ADR 0012 / 0014 · **Scope:** the Discord cloud host's live leg. Runs after (and reuses)
+the Milestone 3 and 5 runbooks: infra applied, agent image pushed, a real server to drive.
+Placeholders: `REGION`, `REPO` (the `image_repository` output).
+
+## 0. Prerequisites
+
+- `infra/gcp` applied through increment 3 (`discord.tf`) — needs `discord_image`,
+  `discord_public_key`, `discord_app_id`, `admin_password` (and ideally `agent_image` +
+  `discord_channel_webhook_url`) in `terraform.tfvars`.
+- The Discord application from the local proof (bot, guild, channel webhook).
+
+## 1. Build + push the front-door image
+
+```bash
+docker build -f apps/palworld-discord-gce/Dockerfile -t REPO/discord:1 .
+docker push REPO/discord:1
+terraform apply && terraform plan   # plan clean afterwards
+```
+
+## 2. Register the endpoint + the commands
+
+1. `terraform output -raw discord_url` → in the **Developer Portal → General Information**, set
+   **Interactions Endpoint URL** to `<url>/interactions`. Discord immediately sends a signed PING —
+   saving only succeeds if the service verifies and PONGs (this validates the Ed25519 path end to
+   end, live).
+2. Slash commands (guild-scoped, idempotent):
+
+   ```bash
+   pnpm --filter palworld-discord-gce register   # DISCORD_BOT_TOKEN / DISCORD_APP_ID / DISCORD_GUILD_ID
+   ```
+
+   If the guild still has the local proof's commands they are simply replaced — same names, same
+   tiers. (Run the local register again later to point them back.)
+
+## 3. Drive the lifecycle from Discord — against GCE
+
+The cloud DoD mirrors the local proof, with the cloud semantics of ADR 0014:
+
+1. `/bonfire-admin kindle` → deferred ack ("Kindling…"), VM appears, and — with the channel webhook
+   configured — a "ready to join" announcement once the game answers (first boot is SteamCMD-long:
+   this exercises the instance-based-billing continuation, risk #2 of the ADR).
+2. Join briefly, `/bonfire status` and `/bonfire who` → served from the **GCS heartbeat** (the agent
+   publishes it; nothing reaches the firewalled REST).
+3. Stop playing → the in-VM agent auto-rests → `/bonfire status` shows Resting; `/bonfire light`
+   relights (powerOn path).
+4. `/bonfire-admin hibernate` → **cold**: reply says "trusting the autosave"; archive object present,
+   VM + disk gone. This exercises `gcloud compute ssh` from inside Cloud Run (risk #1, shared with
+   the watchdog).
+5. `/bonfire light` on the dark server → wake-from-archive; world intact.
+6. Permission gate: a non-Manage-Server member tries `/bonfire-admin rest` → "⛔ That is an admin
+   command."; unmapped channel (if `discord_channel_id` is set) → refused.
+
+## What this proves / does not prove
+
+- **Proves:** the Ed25519 verification live (Discord's own PING gate), the deferred-ack → PATCH
+  `@original` flow, the full lifecycle from Discord against real GCE/GCS, cold hibernate semantics,
+  heartbeat-served status, both permission gates, and the D6 announcement from a scale-to-zero host.
+- **Does not prove:** multi-channel/multi-game routing (single-entry by design); behaviour when Cloud
+  Run reaps the idle instance mid-readiness-watch (best-effort by design — note it if observed);
+  Secret Manager (env-based secrets are the recorded follow-up).
+
+## Defects found
+
+_Record here what the run surfaces._

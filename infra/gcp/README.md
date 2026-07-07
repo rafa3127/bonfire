@@ -74,9 +74,10 @@ and confirm it is clean (no drift).
 | `storage.tf` | The world-save bucket + the separate (throwaway) heartbeat bucket |
 | `iam.tf` | VM service account + self-stop role + heartbeat-write on the heartbeat bucket only |
 | `firewall.tf` | The `udp:8211` game rule (REST/RCON stay closed) |
-| `registry.tf` | Artifact Registry repository for the agent/watchdog images (pushed by the operator, not Terraform) |
+| `registry.tf` | Artifact Registry repository for the platform images (pushed by the operator, not Terraform) |
 | `watchdog.tf` | The sweep plane (ADR 0013 D3/D4): runtime + invoker SAs, their IAM, the Cloud Run service, the Scheduler job |
-| `outputs.tf` | Values the composition roots consume (SA email, buckets, watchdog URL, image repo) |
+| `discord.tf` | The Discord front door (ADR 0014): runtime SA (compute + actAs the VM SA + buckets), public Cloud Run service (Ed25519 in-app auth, CPU always allocated) |
+| `outputs.tf` | Values the composition roots consume (SA emails, buckets, service URLs, image repo) |
 
 ## Watchdog notes (increment 2)
 
