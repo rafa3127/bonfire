@@ -1,0 +1,27 @@
+{
+  "name": "palworld-discord-local",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc -b",
+    "clean": "tsc -b --clean",
+    "register": "node --env-file=.env dist/register-commands.js",
+    "start": "node --env-file=.env dist/main.js"
+  },
+  "dependencies": {
+    "@bonfire/core": "workspace:*",
+    "@bonfire/heartbeat": "workspace:*",
+    "@bonfire/comms-discord": "workspace:*",
+    "@bonfire/compute-docker": "workspace:*",
+    "@bonfire/game-palworld": "workspace:*",
+    "@bonfire/archive-local": "workspace:*",
+    "discord.js": "^14.16.3",
+    "pino": "^9.0.0",
+    "zod": "^3.23.0"
+  },
+  "devDependencies": {
+    "dockerode": "^4.0.0",
+    "@types/dockerode": "^3.3.0"
+  }
+}

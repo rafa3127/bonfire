@@ -88,10 +88,10 @@ to host." Topology recorded in **ADR 0012**:
   request/response with no live engine, so the communicator is an **outbound notifier** (`notify` via a
   Discord channel webhook, reusable by the function *and* the in-VM agent) plus a **request/response
   handler** mapping a slash command straight to a use-case. `core` and the port contracts are untouched.
-- **Two command tiers, one engine underneath:** a gamer tier (`/bonfire light | status | who`, intent
-  verbs) and an admin tier (`/bonfire-admin kindle | wake | rest | hibernate | destroy`, raw mechanism)
-  separated by a distinct namespace **and** Discord permissions. `/light` resolves hot vs cold
-  (`powerOn` vs `wake`) itself.
+- **Two command tiers, one engine underneath:** a gamer tier (`/bonfire light | status | who | help`,
+  intent verbs) and an admin tier (`/bonfire-admin kindle | wake | rest | hibernate | destroy | help`,
+  raw mechanism) separated by a distinct namespace **and** Discord permissions. `/light` resolves hot
+  vs cold (`powerOn` vs `wake`) itself; each tier's `help` explains its verbs and their guarantees.
 - **Firewall-bound capabilities:** player status is served from an **agent-published heartbeat** (REST
   stays private, ADR 0011); graceful rest stays automatic (in-VM), while manual rest is an explicit
   admin force-stop.
@@ -99,6 +99,15 @@ to host." Topology recorded in **ADR 0012**:
 Built and tested **locally with fakes** first (the notifier, the handler, the use-case mapping, the
 two-tier definitions, the heartbeat port); the live Cloud Function host, the real heartbeat over GCS,
 and the Discord app registration are **batched into the cloud run**, like every prior milestone.
+
+Then proven **end-to-end locally** with `apps/palworld-discord-local`: a composition root hosting the
+same handler behind a **discord.js gateway** client (no inbound webhook or tunnel needed in dev),
+wired to `DockerCompute + LocalArchive`. Real slash commands drove the full lifecycle against a live
+local server — kindle, rest, relight, graceful hibernate, and wake-from-archive — including the
+two-tier permission gating, a per-tier `help`, and the D6 result flow: an immediate ignition ack on
+the interaction, then a "ready to join" announcement posted through the channel webhook once the game
+answers (a compute that is `Running` is not yet a joinable game). Locally the game REST is not
+firewalled, so player status is probed directly, standing in for the published heartbeat.
 
 ## Milestone 5 — Infrastructure-as-code + idle-leak backstop
 

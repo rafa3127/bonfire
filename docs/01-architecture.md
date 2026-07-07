@@ -21,15 +21,23 @@ rule (`no-restricted-imports`) forbids imports of adapters/`node:*` with I/O ins
 
 | Package | Responsibility | Deps |
 |---------|-----------------|------|
-| `packages/core` | Ports + domain: `reduce`, `evaluateActivity`, `executeCommands` (command interpreter) + `RuntimeContext`, `hibernate`/`wake` use-cases | none |
-| `packages/adapters/compute-docker` | `DockerCompute implements ComputePort` (dockerode) | core, dockerode, zod |
-| `packages/adapters/compute-gce` | `GceCompute implements ComputePort` (GCP SDK) — Milestone 3 | core, GCP SDK, zod |
-| `packages/adapters/game-palworld` | `PalworldServer implements GameServerPort` (rcon-client + REST) | core, rcon-client, zod |
-| `packages/adapters/comms-console` | `ConsoleComms implements CommunicationPort` (stdout) | core, pino |
+| `packages/core` | Ports + domain: `reduce`, `evaluateActivity`, `executeCommands` (command interpreter) + `RuntimeContext`, `hibernate`/`wake`/`coldStore` use-cases | none |
+| `packages/runtime` | Port-agnostic watch loop shared by the local CLI and the in-VM agent: `WatchEngine` + `runWatch` | core |
+| `packages/heartbeat` | Shared player-status heartbeat port (`HeartbeatReader`/`HeartbeatPublisher`) — ADR 0012 D5.1 / 0013 D5 | core |
+| `packages/watchdog` | Idle/leak sweep: pure `classify` policy + `runSweep` orchestration over injected ports — ADR 0013 | core, heartbeat |
+| `packages/adapters/compute-docker` | `DockerCompute implements ComputePort` (dockerode) | core, dockerode |
+| `packages/adapters/compute-gce` | `GceCompute implements ComputePort` (GCP SDK) + `SelfCompute` (in-VM self-stop) — Milestones 3+ | core, GCP SDK |
+| `packages/adapters/game-palworld` | `PalworldServer implements GameServerPort` (REST; rcon-client as alternative transport) | core, rcon-client |
+| `packages/adapters/comms-console` | `ConsoleComms implements CommunicationPort` (stdin/stdout) | core |
+| `packages/adapters/comms-discord` | Discord communicator (ADR 0012 D-form): `DiscordNotifier` (channel webhook) + `parse`/`CommandHandler` (slash command → use-case) + the two command tiers | core, heartbeat |
 | `packages/adapters/archive-local` | `LocalArchive implements ArchivePort` (filesystem) — Milestone 2.5 | core |
 | `packages/adapters/archive-gcs` | `GcsArchive implements ArchivePort` (GCS bucket) — Milestone 3 | core, GCP SDK |
-| `packages/test-support` | Reusable fakes + contract tests | core (+ vitest) |
-| `apps/palworld-local` | Composition root + CLI + `watch` loop | everything |
+| `packages/adapters/heartbeat-gcs` | `GcsHeartbeat implements HeartbeatReader+Publisher` (GCS object; freshness = object update time) | heartbeat, GCP SDK |
+| `packages/test-support` | Reusable fakes + contract tests | core, heartbeat (+ vitest) |
+| `apps/palworld-local` | Composition root + CLI + `watch` loop (local slice) | everything |
+| `apps/palworld-gce` | Composition root + CLI against GCE/GCS (cloud slice) | everything |
+| `apps/palworld-gce-agent` | In-VM idle-watch agent: auto-`rest` + heartbeat publishing (ADR 0010/0011) | everything |
+| `apps/palworld-discord-local` | Discord front door over the local slice: discord.js gateway hosting the `CommandHandler` + readiness announcements (ADR 0012, local proof) | everything |
 
 ## The 3 ports (signatures)
 
