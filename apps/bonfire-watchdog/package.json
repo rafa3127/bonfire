@@ -1,0 +1,21 @@
+{
+  "name": "bonfire-watchdog",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "bonfire-watchdog": "./dist/main.js"
+  },
+  "scripts": {
+    "build": "tsc -b",
+    "clean": "tsc -b --clean"
+  },
+  "dependencies": {
+    "@bonfire/watchdog": "workspace:*",
+    "@bonfire/compute-gce": "workspace:*",
+    "@bonfire/archive-gcs": "workspace:*",
+    "@bonfire/heartbeat-gcs": "workspace:*",
+    "pino": "^9.0.0",
+    "zod": "^3.23.0"
+  }
+}

@@ -26,7 +26,7 @@ rule (`no-restricted-imports`) forbids imports of adapters/`node:*` with I/O ins
 | `packages/heartbeat` | Shared player-status heartbeat port (`HeartbeatReader`/`HeartbeatPublisher`) — ADR 0012 D5.1 / 0013 D5 | core |
 | `packages/watchdog` | Idle/leak sweep: pure `classify` policy + `runSweep` orchestration over injected ports — ADR 0013 | core, heartbeat |
 | `packages/adapters/compute-docker` | `DockerCompute implements ComputePort` (dockerode) | core, dockerode |
-| `packages/adapters/compute-gce` | `GceCompute implements ComputePort` (GCP SDK) + `SelfCompute` (in-VM self-stop) — Milestones 3+ | core, GCP SDK |
+| `packages/adapters/compute-gce` | `GceCompute implements ComputePort` (GCP SDK) + `SelfCompute` (in-VM self-stop) + `GceInstanceLister` (the watchdog's server enumeration) — Milestones 3+ | core, watchdog (its lister port), GCP SDK |
 | `packages/adapters/game-palworld` | `PalworldServer implements GameServerPort` (REST; rcon-client as alternative transport) | core, rcon-client |
 | `packages/adapters/comms-console` | `ConsoleComms implements CommunicationPort` (stdin/stdout) | core |
 | `packages/adapters/comms-discord` | Discord communicator (ADR 0012 D-form): `DiscordNotifier` (channel webhook) + `parse`/`CommandHandler` (slash command → use-case) + the two command tiers | core, heartbeat |
@@ -38,6 +38,7 @@ rule (`no-restricted-imports`) forbids imports of adapters/`node:*` with I/O ins
 | `apps/palworld-gce` | Composition root + CLI against GCE/GCS (cloud slice) | everything |
 | `apps/palworld-gce-agent` | In-VM idle-watch agent: auto-`rest` + heartbeat publishing (ADR 0010/0011) | everything |
 | `apps/palworld-discord-local` | Discord front door over the local slice: discord.js gateway hosting the `CommandHandler` + readiness announcements (ADR 0012, local proof) | everything |
+| `apps/bonfire-watchdog` | External sweep plane (Cloud Run, ADR 0013): HTTP host that runs `runSweep` over `GceInstanceLister` + `GceCompute` + `GcsArchive` + `GcsHeartbeat` | everything |
 
 ## The 3 ports (signatures)
 
