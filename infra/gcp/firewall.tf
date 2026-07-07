@@ -1,0 +1,23 @@
+# Firewall (ADR 0011 D3) — open ONLY the game's UDP port to players; leave REST (8212) and RCON (25575)
+# closed. GCP ingress is default-deny, so this additive rule is the entire public surface: the plaintext
+# Basic-auth REST credential never crosses the internet because REST is never publicly reachable (the
+# in-VM agent reaches it over loopback via host networking).
+#
+# The rule targets the `bonfire-game` network tag, which `GceCompute` stamps on every VM it provisions
+# (DEFAULT_NETWORK_TAG) — so the rule applies to game servers and nothing else.
+
+resource "google_compute_firewall" "game_udp" {
+  name      = "bonfire-game-udp"
+  network   = var.network
+  direction = "INGRESS"
+
+  allow {
+    protocol = "udp"
+    ports    = [tostring(var.game_udp_port)]
+  }
+
+  target_tags   = [var.game_network_tag]
+  source_ranges = ["0.0.0.0/0"]
+
+  depends_on = [google_project_service.enabled]
+}

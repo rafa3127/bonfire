@@ -1,0 +1,16 @@
+# Terraform working files
+.terraform/
+.terraform.tfstate.lock.info
+
+# State should live in the GCS backend, never on disk; ignore any local copy
+*.tfstate
+*.tfstate.*
+
+# Real variable values (environment-specific / may carry ids); the .example is committed
+terraform.tfvars
+*.auto.tfvars
+
+# Crash logs / plan files
+crash.log
+crash.*.log
+*.tfplan
