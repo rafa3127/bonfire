@@ -80,3 +80,17 @@ Expected: a VM boots; its startup script mounts the data disk, `docker run`s the
 
 ## Defects found
 _(fill in during the run — mirror `compute-gce-live-gce.md`: compiles ≠ works.)_
+
+- **2026-07-07 — pnpm v10 broke `pnpm deploy` for non-injected workspaces**
+  (`ERR_PNPM_DEPLOY_NONINJECTED_WORKSPACE`), exactly in the packaging layer step 1 flagged as the
+  unproven one. Fixed with `--legacy` (the pre-v10 self-contained copy) in all three image
+  Dockerfiles; images verified by local container smoke before pushing.
+
+- **2026-07-07 — the agent sidecar never started on the real VM: anonymous Artifact Registry pull.**
+  COS's docker sends no credentials by itself; the startup script now runs `docker-credential-gcr
+  configure-docker` for the agent image's registry before the pull, and the VM SA gains repo-scoped
+  `artifactregistry.reader` (+ `logging.logWriter` — the denied log flush forced serial-console
+  debugging). Found via `gcloud compute instances get-serial-port-output`. Note the compounding gap
+  it exposed: with no agent there is no heartbeat, and never-published is deliberately NOT a leak
+  signal — such a VM never self-stops and the watchdog never touches it (the deferred uptime-cap
+  backstop is the answer; until then, the operator is the only off switch for an agent-less VM).

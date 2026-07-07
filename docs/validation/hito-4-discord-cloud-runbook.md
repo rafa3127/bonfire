@@ -64,3 +64,15 @@ The cloud DoD mirrors the local proof, with the cloud semantics of ADR 0014:
 ## Defects found
 
 _Record here what the run surfaces._
+
+- **2026-07-07 — `/healthz` is a GFE-reserved path** (shared with the watchdog; see the Milestone 5
+  runbook). The probe is `/health`. Note the service itself was fine: `POST /interactions` answered
+  401 to an unsigned request — the Ed25519 gate verified live before the endpoint was even registered.
+
+- **2026-07-07 — a failed `/bonfire light` left an orphaned RUNNING VM.** Core `wake` provisioned
+  BEFORE loading the archive; with an empty bucket the load failed after the VM existed — and GCE
+  starts instances on insert, so the orphan sat RUNNING (billing) with the auto-reconciling boot
+  installing a fresh world. Fixed contract-first: `wake` now opens the archive before provisioning
+  (ADR 0006 amendment), and the gamer `light` additionally answers a plain "no saved world — an admin
+  can `/bonfire-admin kindle`" without touching compute (no silent fresh-world fallback: it could
+  mask data loss).

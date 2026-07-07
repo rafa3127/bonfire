@@ -71,4 +71,18 @@ describe('buildStartupScript (GCE)', () => {
     expect(script).toContain('--name srv-agent');
     expect(decodeEnvFile(script, 1)).toBe('');
   });
+
+  it('authenticates docker to the agent image registry BEFORE the pull (found live: anonymous AR pulls 403)', () => {
+    const script = buildStartupScript(spec(), { agentImage: 'us-east1-docker.pkg.dev/proj/bonfire/agent:1' });
+    const authAt = script.indexOf('docker-credential-gcr configure-docker --registries=us-east1-docker.pkg.dev');
+    const runAt = script.indexOf('--name srv-agent');
+    expect(authAt).toBeGreaterThan(-1);
+    expect(runAt).toBeGreaterThan(authAt); // auth first, pull second
+  });
+
+  it('skips registry auth for Docker-Hub-style refs and when there is no agent', () => {
+    expect(buildStartupScript(spec(), { agentImage: 'someuser/agent:1' })).not.toContain('docker-credential-gcr');
+    expect(buildStartupScript(spec(), { agentImage: 'agent:1' })).not.toContain('docker-credential-gcr');
+    expect(buildStartupScript(spec())).not.toContain('docker-credential-gcr');
+  });
 });

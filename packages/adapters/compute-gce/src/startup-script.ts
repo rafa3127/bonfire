@@ -60,10 +60,27 @@ export function buildStartupScript(spec: ComputeSpec, opts: StartupScriptOptions
   // The agent needs host networking too: it reaches the game's REST API on 127.0.0.1 and the metadata
   // server (self-identify + ADC). --restart=on-failure: a crash retries, a clean exit does not loop.
   if (opts.agentImage !== undefined) {
+    const registry = registryHostOf(opts.agentImage);
+    if (registry !== null) {
+      // COS's docker sends NO credentials by itself: an Artifact Registry pull is anonymous and 403s
+      // (found live in the batched run — the game image on Docker Hub never needed this). COS ships
+      // docker-credential-gcr; wire docker to the VM service account's tokens for this registry.
+      lines.push(`docker-credential-gcr configure-docker --registries=${registry}`);
+    }
     lines.push(`echo '${b64(opts.agentEnv ?? {})}' | base64 -d > ${AGENT_ENV_FILE}`);
     lines.push(
       `docker run -d --name ${spec.name}-agent --restart=on-failure --network host --env-file ${AGENT_ENV_FILE} ${opts.agentImage}`,
     );
   }
   return lines.join('\n');
+}
+
+// The host part of an image ref when it is registry-qualified (first segment carries a dot, e.g.
+// us-east1-docker.pkg.dev/p/r/agent:1). Docker-Hub-style refs (thijsvanloef/...) yield null: the
+// default registry allows anonymous pulls and docker-credential-gcr has no business there. `indexOf`
+// (not split) so there is no unreachable `?? fallback` branch for the 100% gate.
+function registryHostOf(image: string): string | null {
+  const slash = image.indexOf('/');
+  const host = slash === -1 ? image : image.slice(0, slash);
+  return host.includes('.') ? host : null;
 }
