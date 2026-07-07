@@ -15,7 +15,9 @@ COPY . .
 RUN pnpm install --frozen-lockfile
 RUN pnpm -r build
 # Self-contained deployment of just the agent, with workspace deps injected and devDeps pruned.
-RUN pnpm --filter palworld-gce-agent --prod deploy /app
+# --legacy: pnpm v10 requires injected workspaces for deploy; the legacy mode is the pre-v10 self-
+# contained copy, which is exactly what this image wants (build-time only, no effect on local dev).
+RUN pnpm --filter palworld-gce-agent --prod deploy --legacy /app
 
 FROM node:24-slim AS runtime
 WORKDIR /app

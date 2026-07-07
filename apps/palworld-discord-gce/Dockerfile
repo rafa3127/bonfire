@@ -14,7 +14,9 @@ COPY . .
 RUN pnpm install --frozen-lockfile
 RUN pnpm -r build
 # Self-contained deployment of just this service, with workspace deps injected and devDeps pruned.
-RUN pnpm --filter palworld-discord-gce --prod deploy /app
+# --legacy: pnpm v10 requires injected workspaces for deploy; the legacy mode is the pre-v10 self-
+# contained copy, which is exactly what this image wants (build-time only, no effect on local dev).
+RUN pnpm --filter palworld-discord-gce --prod deploy --legacy /app
 
 FROM node:24-slim AS runtime
 # The wake path shells out to `gcloud compute ssh` (the ephemeral reader, ADR 0009) and cold
