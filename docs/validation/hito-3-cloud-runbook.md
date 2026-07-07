@@ -94,3 +94,9 @@ _(fill in during the run — mirror `compute-gce-live-gce.md`: compiles ≠ work
   it exposed: with no agent there is no heartbeat, and never-published is deliberately NOT a leak
   signal — such a VM never self-stops and the watchdog never touches it (the deferred uptime-cap
   backstop is the answer; until then, the operator is the only off switch for an agent-less VM).
+
+- **2026-07-07 — COS's root filesystem is read-only: `docker-credential-gcr` could not write its
+  config** (`mkdir /root/.docker: read-only file system`) and, under `set -e`, took the whole startup
+  script down with it — game up (starts earlier), agent still never launched. Fixed by pointing
+  `DOCKER_CONFIG` at the stateful partition (`/var/lib/bonfire-docker`) before configuring
+  credentials; docker and the credential helper both honour it.

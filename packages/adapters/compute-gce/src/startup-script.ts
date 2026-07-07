@@ -65,6 +65,10 @@ export function buildStartupScript(spec: ComputeSpec, opts: StartupScriptOptions
       // COS's docker sends NO credentials by itself: an Artifact Registry pull is anonymous and 403s
       // (found live in the batched run — the game image on Docker Hub never needed this). COS ships
       // docker-credential-gcr; wire docker to the VM service account's tokens for this registry.
+      // DOCKER_CONFIG must point at the stateful partition: COS's root filesystem is read-only, so
+      // the default $HOME/.docker write fails and kills the whole script (also found live).
+      lines.push('export DOCKER_CONFIG=/var/lib/bonfire-docker');
+      lines.push('mkdir -p "$DOCKER_CONFIG"');
       lines.push(`docker-credential-gcr configure-docker --registries=${registry}`);
     }
     lines.push(`echo '${b64(opts.agentEnv ?? {})}' | base64 -d > ${AGENT_ENV_FILE}`);

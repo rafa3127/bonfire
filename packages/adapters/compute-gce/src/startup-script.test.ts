@@ -74,10 +74,15 @@ describe('buildStartupScript (GCE)', () => {
 
   it('authenticates docker to the agent image registry BEFORE the pull (found live: anonymous AR pulls 403)', () => {
     const script = buildStartupScript(spec(), { agentImage: 'us-east1-docker.pkg.dev/proj/bonfire/agent:1' });
+    const configAt = script.indexOf('export DOCKER_CONFIG=/var/lib/bonfire-docker');
+    const mkdirAt = script.indexOf('mkdir -p "$DOCKER_CONFIG"');
     const authAt = script.indexOf('docker-credential-gcr configure-docker --registries=us-east1-docker.pkg.dev');
     const runAt = script.indexOf('--name srv-agent');
-    expect(authAt).toBeGreaterThan(-1);
-    expect(runAt).toBeGreaterThan(authAt); // auth first, pull second
+    // Writable config dir first (COS's root fs is read-only — found live), then auth, then the pull.
+    expect(configAt).toBeGreaterThan(-1);
+    expect(mkdirAt).toBeGreaterThan(configAt);
+    expect(authAt).toBeGreaterThan(mkdirAt);
+    expect(runAt).toBeGreaterThan(authAt);
   });
 
   it('skips registry auth for Docker-Hub-style refs and when there is no agent', () => {
