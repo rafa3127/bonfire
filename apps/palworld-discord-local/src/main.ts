@@ -79,22 +79,25 @@ client.on(Events.InteractionCreate, async (interaction) => {
   // server-side in case a guild admin loosens the command's Discord-side permission.
   const authorized = interaction.memberPermissions?.has(PermissionFlagsBits.ManageGuild) ?? false;
   log.info({ ...source, intent: parsed.intent.tag, tier: parsed.tier, authorized }, 'handling interaction');
+  let started: boolean;
   try {
-    await handler.handle(parsed, { authorized });
+    started = await handler.handle(parsed, { authorized });
   } catch (err) {
     // The handler already replies on use-case failures; this catches reply/transport failures so a
     // dropped interaction never kills the gateway client (same shell-resilience stance as ADR 0005).
     log.error({ ...source, err }, 'interaction failed past the handler');
     return;
   }
-  // Fire-and-forget: if this interaction kicked off a boot, tell the channel when the game is
-  // actually joinable (the container is Running long before the game answers). Best-effort — a
-  // failed announcement never affects the interaction that triggered it.
-  if (notifier !== undefined && BOOT_INTENTS.has(parsed.intent.tag)) {
+  // Fire-and-forget: if this interaction actually kicked off a boot (`started` — a failed or
+  // declined light must not spawn a watcher that later posts a misleading timeout), tell the channel
+  // when the game is joinable (the container is Running long before the game answers). Locally the
+  // REST is reachable, so the probe asks the game directly; the cloud host probes the heartbeat.
+  // Best-effort — a failed announcement never affects the interaction that triggered it.
+  if (started && notifier !== undefined && BOOT_INTENTS.has(parsed.intent.tag)) {
     const joinAddress = `${config.game.host}:${config.game.gamePort}`;
     log.info({ intent: parsed.intent.tag, joinAddress }, 'watching game readiness');
     void announceWhenReady(
-      localGame,
+      async () => (await localGame.status()).tag === 'Online',
       (content) => {
         log.info({ content }, 'posting readiness announcement');
         return notifier.post(content);

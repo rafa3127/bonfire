@@ -2,12 +2,16 @@
 // and cloud webhook): the interaction gets an immediate ack, the long operation runs async, and the
 // OUTCOME is published to the channel webhook (which, unlike an interaction follow-up, has no
 // 15-minute window). The compute reports Running within seconds of a light/kindle/wake, but the game
-// inside takes minutes to accept players; this polls the game REST until it answers and then tells
-// the channel it is ready to join.
+// inside takes minutes to accept players; this polls a READINESS PROBE until it answers true and
+// then tells the channel it is ready to join.
+//
+// The probe is injected because "is the game up" is host-specific (found live in the batched run):
+// the local host asks the game REST directly, but in the cloud that REST is firewalled to loopback
+// (ADR 0011) — a REST probe from outside is blind by construction and always "times out", even
+// against a perfectly healthy server. The cloud host probes the agent-published heartbeat instead
+// (ADR 0012 D5.1: the heartbeat exists precisely because REST is walled).
 //
 // The sleep is injected so the loop is unit-testable without real time.
-
-import type { GameServerPort } from '@bonfire/core';
 
 export interface ReadinessOptions {
   pollIntervalMs: number;
@@ -16,21 +20,24 @@ export interface ReadinessOptions {
 
 export type Sleep = (ms: number) => Promise<void>;
 
+// true = the game is up and joinable, as observed by whatever signal the host can actually reach.
+export type ReadinessProbe = () => Promise<boolean>;
+
 export async function announceWhenReady(
-  game: GameServerPort,
+  isReady: ReadinessProbe,
   post: (content: string) => Promise<void>,
   joinAddress: string,
   opts: ReadinessOptions,
   /* v8 ignore next */
   sleep: Sleep = defaultSleep,
 ): Promise<void> {
-  // Already answering on the first probe means this interaction started nothing (e.g. /light on an
+  // Already ready on the first probe means this interaction started nothing (e.g. /light on an
   // already-lit server) — there is no boot to announce.
-  if ((await game.status()).tag === 'Online') return;
+  if (await isReady()) return;
 
   for (let elapsed = 0; elapsed < opts.timeoutMs; elapsed += opts.pollIntervalMs) {
     await sleep(opts.pollIntervalMs);
-    if ((await game.status()).tag === 'Online') {
+    if (await isReady()) {
       await post(`🔥 The bonfire is ready — join at \`${joinAddress}\`!`);
       return;
     }

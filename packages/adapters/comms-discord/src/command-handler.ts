@@ -48,38 +48,51 @@ export class CommandHandler {
     return { id: this.config.spec.name };
   }
 
-  async handle(parsed: ParsedCommand, ctx: { authorized: boolean }): Promise<void> {
+  // Resolves true when the command ran to completion AND — for boot intents — plausibly left a boot
+  // in progress. The host uses it to decide whether to start a readiness watcher: a failed or
+  // declined light must not spawn one that later posts a misleading timeout (found live in the
+  // batched run, where watchers stacked up from failed lights).
+  async handle(parsed: ParsedCommand, ctx: { authorized: boolean }): Promise<boolean> {
     if (parsed.tier === 'admin' && !ctx.authorized) {
       await this.ports.reply('⛔ That is an admin command.');
-      return;
+      return false;
     }
     try {
-      await this.dispatch(parsed);
+      return await this.dispatch(parsed);
     } catch (err) {
       await this.ports.reply(`⚠️ \`${parsed.intent.tag}\` failed: ${messageOf(err)}`);
+      return false;
     }
   }
 
-  private dispatch({ intent, tier }: ParsedCommand): Promise<void> {
+  private async dispatch({ intent, tier }: ParsedCommand): Promise<boolean> {
     switch (intent.tag) {
       case 'Light':
         return this.light();
       case 'Status':
-        return this.status();
+        await this.status();
+        return true;
       case 'Who':
-        return this.who();
+        await this.who();
+        return true;
       case 'Help':
-        return this.ports.reply(helpText(tier, { coldHibernate: this.hibernateMode === 'cold' }));
+        await this.ports.reply(helpText(tier, { coldHibernate: this.hibernateMode === 'cold' }));
+        return true;
       case 'Kindle':
-        return this.kindle();
+        await this.kindle();
+        return true;
       case 'Wake':
-        return this.wakeUp();
+        await this.wakeUp();
+        return true;
       case 'Rest':
-        return this.rest();
+        await this.rest();
+        return true;
       case 'Hibernate':
-        return this.hibernateNow();
+        await this.hibernateNow();
+        return true;
       case 'Destroy':
-        return this.destroy();
+        await this.destroy();
+        return true;
       /* v8 ignore next 2 */
       default:
         return assertNever(intent);
@@ -88,31 +101,39 @@ export class CommandHandler {
 
   // --- gamer tier ---
 
-  private async light(): Promise<void> {
+  // Resolves true when a boot is plausibly in progress afterwards (the host's cue to watch for
+  // readiness); false when light declined and started nothing.
+  private async light(): Promise<boolean> {
     const state = await this.ports.compute.getState(this.currentHandle);
     switch (state.tag) {
       case 'Running':
-        return this.ports.reply(`🔥 Already lit at \`${addressOf(state)}\`.`);
+        await this.ports.reply(`🔥 Already lit at \`${addressOf(state)}\`.`);
+        return true; // the game may still be booting inside — a watcher resolves it either way
       case 'Starting':
-        return this.ports.reply('🔥 The bonfire is already being lit…');
+        await this.ports.reply('🔥 The bonfire is already being lit…');
+        return true;
       case 'Stopped':
         await this.ports.compute.powerOn(this.currentHandle);
-        return this.announceLit();
+        await this.announceLit();
+        return true;
       case 'Absent': {
         // light never creates from nothing (ADR 0012 D4): from state alone, "never had a world" and
         // "the world was lost" are indistinguishable, and silently starting fresh could mask a data
         // catastrophe. Verify BEFORE any compute is touched (a failed wake must create nothing) and
         // answer plainly; fresh creation stays an explicit admin act.
         if (!(await this.ports.archive.exists(this.config.archiveId))) {
-          return this.ports.reply(
+          await this.ports.reply(
             `🌑 There is no saved world for \`${this.config.archiveId}\` — nothing to relight. An admin can start a fresh one with \`/bonfire-admin kindle\`.`,
           );
+          return false;
         }
         await wake(this.hibernationPorts('unused'), { spec: this.config.spec }, { archiveId: this.config.archiveId });
-        return this.announceLit();
+        await this.announceLit();
+        return true;
       }
       case 'Failed':
-        return this.ports.reply(`⚠️ The bonfire is in a failed state: ${state.reason}`);
+        await this.ports.reply(`⚠️ The bonfire is in a failed state: ${state.reason}`);
+        return false;
       /* v8 ignore next 2 */
       default:
         return assertNever(state);

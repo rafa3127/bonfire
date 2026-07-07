@@ -76,3 +76,11 @@ _Record here what the run surfaces._
   (ADR 0006 amendment), and the gamer `light` additionally answers a plain "no saved world — an admin
   can `/bonfire-admin kindle`" without touching compute (no silent fresh-world fallback: it could
   mask data loss).
+
+- **2026-07-07 — the readiness watcher was blind in the cloud (and watchers stacked).** It probed the
+  game REST at the public IP — firewalled by design (ADR 0011) — so every boot "timed out" after 15
+  min even against a healthy, joinable server; and a watcher was spawned for EVERY boot intent (even
+  failed ones), stacking misleading timeouts. Fixed: `announceWhenReady` takes an injected readiness
+  probe (local = REST, cloud = the agent-published heartbeat, ADR 0012 D5.1 — the signal that exists
+  precisely because REST is walled), `CommandHandler.handle` reports whether a boot actually started,
+  and the cloud host runs at most one watcher at a time.

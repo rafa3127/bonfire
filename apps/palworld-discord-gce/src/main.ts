@@ -42,6 +42,16 @@ const notifier =
 // webhook (ADR 0012 D6), watched in-process (the instance keeps its CPU — ADR 0014 D3).
 const BOOT_INTENTS = new Set(['Light', 'Kindle', 'Wake']);
 
+// Readiness = the agent-published heartbeat says online (ADR 0012 D5.1) — the ONLY signal reachable
+// from outside the VM: the game REST is firewalled to loopback, so probing it from here is blind by
+// construction (found live: it "timed out" against a healthy server).
+const gameUp = async (): Promise<boolean> =>
+  (await heartbeat.read(config.spec.name))?.heartbeat.online === true;
+
+// One watcher at a time: boot intents can arrive back-to-back (retries, several players), and
+// stacked watchers post duplicate/misleading outcomes (found live).
+let watchInFlight = false;
+
 async function handleCommand(
   parsed: ParsedCommand,
   ctx: { authorized: boolean },
@@ -56,15 +66,21 @@ async function handleCommand(
       hibernateMode: 'cold', // ADR 0014 D4
     },
   );
-  await handler.handle(parsed, ctx);
+  // `started` gates the watcher: a failed/declined boot intent started nothing worth watching.
+  const started = await handler.handle(parsed, ctx);
 
-  if (notifier !== undefined && BOOT_INTENTS.has(parsed.intent.tag)) {
+  if (started && notifier !== undefined && BOOT_INTENTS.has(parsed.intent.tag) && !watchInFlight) {
+    watchInFlight = true;
     log.info(`watching game readiness after ${parsed.intent.tag}`);
     void watchReadiness(
-      { compute, gameAt: gameFor, post: (content) => notifier.post(content) },
+      { compute, isReady: gameUp, post: (content) => notifier.post(content) },
       { id: config.spec.name },
       { addressWaitMs: config.addressWaitMs, ...config.readiness },
-    ).catch((err: unknown) => log.error({ err }, 'readiness announce failed'));
+    )
+      .catch((err: unknown) => log.error({ err }, 'readiness announce failed'))
+      .finally(() => {
+        watchInFlight = false;
+      });
   }
 }
 

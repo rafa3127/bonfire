@@ -1,15 +1,18 @@
 // The cloud leg of the D6 readiness flow: unlike the local proof, the join address is dynamic — it
 // only exists once the VM is Running (ADR 0008 D3). So the watch is two bounded phases: poll the
-// compute until an address surfaces, then hand off to the shared announceWhenReady (poll the game
-// REST until it answers, post to the channel webhook). Best-effort by design: a failed announcement
-// never affects the interaction that triggered it, and every phase posts its own timeout warning.
+// compute until an address surfaces, then hand off to the shared announceWhenReady with the injected
+// readiness probe. In the cloud that probe reads the agent-published HEARTBEAT (ADR 0012 D5.1) —
+// never the game REST, which is firewalled to loopback (ADR 0011): a REST probe from outside is
+// blind by construction and would "time out" against a perfectly healthy server (found live).
+// Best-effort by design: a failed announcement never affects the interaction that triggered it, and
+// every phase posts its own timeout warning.
 
-import type { ComputeHandle, ComputePort, GameServerPort } from '@bonfire/core';
-import { announceWhenReady, type ReadinessOptions, type Sleep } from '@bonfire/comms-discord';
+import type { ComputeHandle, ComputePort } from '@bonfire/core';
+import { announceWhenReady, type ReadinessOptions, type ReadinessProbe, type Sleep } from '@bonfire/comms-discord';
 
 export interface ReadyWatchDeps {
   compute: ComputePort;
-  gameAt: (host: string) => GameServerPort;
+  isReady: ReadinessProbe; // heartbeat-backed in this host (the only reachable signal)
   post: (content: string) => Promise<void>; // the channel webhook
   sleep?: Sleep;
 }
@@ -32,7 +35,7 @@ export async function watchReadiness(
     );
     return;
   }
-  await announceWhenReady(deps.gameAt(hostOf(address)), deps.post, address, opts, sleep);
+  await announceWhenReady(deps.isReady, deps.post, address, opts, sleep);
 }
 
 // Poll getState until Running carries an address; null on timeout. Elapsed-accumulation (no wall
@@ -49,12 +52,6 @@ async function waitForAddress(
     if (elapsed >= opts.addressWaitMs) return null;
     await sleep(opts.pollIntervalMs);
   }
-}
-
-// The address is `ip:gamePort`; the REST client connects to the same ip on its own port.
-function hostOf(address: string): string {
-  const colon = address.indexOf(':');
-  return colon === -1 ? address : address.slice(0, colon);
 }
 
 /* v8 ignore start */

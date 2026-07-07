@@ -28,6 +28,6 @@ export type { SlashCommand, SlashSubcommand } from './commands.js';
 export { publicKeyFromHex, verifyInteraction } from './verify.js';
 export type { SignedRequest } from './verify.js';
 export { announceWhenReady } from './announce-ready.js';
-export type { ReadinessOptions, Sleep } from './announce-ready.js';
+export type { ReadinessOptions, ReadinessProbe, Sleep } from './announce-ready.js';
 export { toRegistrationPayload } from './registration.js';
 export type { CommandRegistration } from './registration.js';
