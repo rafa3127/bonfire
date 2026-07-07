@@ -7,3 +7,7 @@ export type { GceComputeOptions } from './gce-compute.js';
 export { SelfCompute } from './self-compute.js';
 export { fetchSelfIdentity, parseZone } from './self-identity.js';
 export type { SelfIdentity, FetchLike, MetadataResponse } from './self-identity.js';
+
+// Watchdog building block (ADR 0013 D3): enumerate the Bonfire servers in the zone for the sweep.
+export { GceInstanceLister } from './gce-instance-lister.js';
+export type { GceInstanceListerOptions } from './gce-instance-lister.js';

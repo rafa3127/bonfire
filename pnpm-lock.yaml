@@ -226,6 +226,9 @@ importers:
       '@bonfire/core':
         specifier: workspace:*
         version: link:../../core
+      '@bonfire/watchdog':
+        specifier: workspace:*
+        version: link:../../watchdog
       '@google-cloud/compute':
         specifier: ^4.0.0
         version: 4.12.0

@@ -30,7 +30,7 @@ const GAME_PORT_LABEL = 'bonfire-game-port'; // carries the primary port through
 const DEFAULT_MACHINE_TYPE = 'e2-standard-2'; // 2 vCPU / 8GB; override via config (cost lever)
 const DEFAULT_DATA_DISK_GB = 20;
 const DEFAULT_BOOT_IMAGE = 'projects/cos-cloud/global/images/family/cos-stable';
-const DEFAULT_NETWORK_TAG = 'bonfire-game'; // firewall rule target tag (UDP game port)
+export const DEFAULT_NETWORK_TAG = 'bonfire-game'; // firewall rule target tag (UDP game port); doubles as the sweep's server marker
 const READER_MOUNT = '/mnt/disks/data'; // where the reader worker mounts the data disk (ADR 0009)
 const WORKER_MACHINE = 'e2-micro'; // the reader worker is tiny + short-lived; its cost is negligible
 

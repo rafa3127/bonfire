@@ -17,6 +17,7 @@
   },
   "dependencies": {
     "@bonfire/core": "workspace:*",
+    "@bonfire/watchdog": "workspace:*",
     "@google-cloud/compute": "^4.0.0"
   },
   "devDependencies": {

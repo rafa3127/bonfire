@@ -27,6 +27,7 @@ export default defineConfig({
         'packages/adapters/comms-discord/src/help.ts', // pure per-tier help texts
         'packages/adapters/compute-docker/src/mapping.ts', // pure shape logic; docker-compute.ts is I/O (integration)
         'packages/adapters/compute-gce/src/mapping.ts', // pure status mapping; gce-compute.ts is I/O (integration)
+        'packages/adapters/compute-gce/src/list-mapping.ts', // pure instance -> ServerInstance sifting; gce-instance-lister.ts is I/O
         'packages/adapters/compute-gce/src/startup-script.ts', // pure startup-script builder; gce-compute.ts is I/O
         'packages/adapters/compute-gce/src/reader-worker.ts', // pure reader-worker startup-script builder (ADR 0009)
         'packages/adapters/compute-gce/src/self-identity.ts', // metadata self-identify; fetch injected -> unit-testable (ADR 0010)
