@@ -109,6 +109,15 @@ the interaction, then a "ready to join" announcement posted through the channel 
 answers (a compute that is `Running` is not yet a joinable game). Locally the game REST is not
 firewalled, so player status is probed directly, standing in for the published heartbeat.
 
+The **cloud host** is `apps/palworld-discord-gce`, designed in **ADR 0014**: Cloud Run with a
+repo-owned image (ADC credentials in-platform; the wake path needs the gcloud CLI inside the
+container, the pattern the watchdog proved), IAM-open but **Ed25519-verified in-app** on every
+request (Discord's interactions contract, including PING/PONG), the D6 ack as an immediate DEFERRED
+response + a PATCH of the interaction's `@original`, and **cold hibernate semantics** — the game REST
+is firewalled and the in-VM agent takes no commands, so `/bonfire-admin hibernate` composes
+`coldStore` and trusts the autosave, stated honestly in the reply and help. Its live deployment,
+endpoint registration and slash-command registration are batched into the cloud run.
+
 ## Milestone 5 — Infrastructure-as-code + idle-leak backstop
 
 Reproducible provisioning (IaC) and a low-frequency Cloud Scheduler watchdog that catches a leaked VM if
