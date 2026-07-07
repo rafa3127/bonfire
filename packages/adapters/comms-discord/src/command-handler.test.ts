@@ -196,6 +196,17 @@ describe('CommandHandler — light (gamer)', () => {
     expect(replies[0]).toMatch(/coming up at `1\.2\.3\.4:8211`/);
   });
 
+  it('refuses to light when absent AND no world is archived — clear message, NOTHING provisioned', async () => {
+    const compute = new StubCompute({ tag: 'Absent' });
+    const { handler, replies, archive } = setup(compute); // empty FakeArchive: no world exists
+    await handler.handle(gamer('Light'), { authorized: false });
+    expect(compute.provisions).toBe(0); // a failed light must never leave compute behind
+    expect(archive.calls.load).toHaveLength(0);
+    expect(replies[0]).toBe(
+      '🌑 There is no saved world for `palworld` — nothing to relight. An admin can start a fresh one with `/bonfire-admin kindle`.',
+    );
+  });
+
   it('announces ignition without an address when the server is not running yet', async () => {
     const compute = new StubCompute({ tag: 'Stopped' });
     compute.afterPowerOn = { tag: 'Starting' };

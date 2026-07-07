@@ -98,9 +98,19 @@ export class CommandHandler {
       case 'Stopped':
         await this.ports.compute.powerOn(this.currentHandle);
         return this.announceLit();
-      case 'Absent':
+      case 'Absent': {
+        // light never creates from nothing (ADR 0012 D4): from state alone, "never had a world" and
+        // "the world was lost" are indistinguishable, and silently starting fresh could mask a data
+        // catastrophe. Verify BEFORE any compute is touched (a failed wake must create nothing) and
+        // answer plainly; fresh creation stays an explicit admin act.
+        if (!(await this.ports.archive.exists(this.config.archiveId))) {
+          return this.ports.reply(
+            `🌑 There is no saved world for \`${this.config.archiveId}\` — nothing to relight. An admin can start a fresh one with \`/bonfire-admin kindle\`.`,
+          );
+        }
         await wake(this.hibernationPorts('unused'), { spec: this.config.spec }, { archiveId: this.config.archiveId });
         return this.announceLit();
+      }
       case 'Failed':
         return this.ports.reply(`⚠️ The bonfire is in a failed state: ${state.reason}`);
       /* v8 ignore next 2 */
