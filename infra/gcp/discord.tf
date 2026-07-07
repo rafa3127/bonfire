@@ -135,6 +135,11 @@ resource "google_cloud_run_v2_service" "discord" {
     }
   }
 
+  # Same API normalization noise as the watchdog service: ignore the backfilled service-level scaling.
+  lifecycle {
+    ignore_changes = [scaling]
+  }
+
   depends_on = [google_project_service.enabled]
 }
 

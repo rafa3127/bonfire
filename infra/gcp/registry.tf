@@ -10,3 +10,13 @@ resource "google_artifact_registry_repository" "images" {
 
   depends_on = [google_project_service.enabled]
 }
+
+# The game VMs pull the agent sidecar from this repository at boot, authenticating via
+# docker-credential-gcr as the VM service account (found live: an anonymous AR pull 403s). Repo-scoped
+# read only — the SA's least-privilege posture (stop+get self, heartbeat write) otherwise stands.
+resource "google_artifact_registry_repository_iam_member" "vm_image_reader" {
+  repository = google_artifact_registry_repository.images.name
+  location   = google_artifact_registry_repository.images.location
+  role       = "roles/artifactregistry.reader"
+  member     = "serviceAccount:${google_service_account.vm.email}"
+}

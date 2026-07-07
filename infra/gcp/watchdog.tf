@@ -115,6 +115,12 @@ resource "google_cloud_run_v2_service" "watchdog" {
     }
   }
 
+  # The API backfills a SERVICE-level scaling block (zeros) this config never sets; without the
+  # ignore, every plan forever wants to strip it — normalization noise, not drift (found live).
+  lifecycle {
+    ignore_changes = [scaling]
+  }
+
   depends_on = [google_project_service.enabled]
 }
 
@@ -136,9 +142,9 @@ resource "google_cloud_scheduler_job" "watchdog_sweep" {
   # actions are idempotent, so the next tick converges. Observe in the batched run before tuning.
   attempt_deadline = "1800s"
 
-  retry_config {
-    retry_count = 0 # a missed sweep is fine — the next tick repeats it; retries would stack passes
-  }
+  # No retry_config: retries stay at the API default of 0 — a missed sweep is fine (the next tick
+  # repeats it; retries would stack passes). Declaring `retry_count = 0` explicitly is normalized
+  # away by the API and leaves a perpetual plan diff (found live in the batched run).
 
   http_target {
     http_method = "POST"

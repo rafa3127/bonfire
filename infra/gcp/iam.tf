@@ -41,3 +41,12 @@ resource "google_storage_bucket_iam_member" "vm_heartbeat_writer" {
   role   = "roles/storage.objectUser"
   member = "serviceAccount:${google_service_account.vm.email}"
 }
+
+# Write-only logging so the VM's startup-script/system logs land in Cloud Logging — the live run had
+# to read the serial console because this flush was denied. Debuggability, not capability: logWriter
+# grants no read of anything.
+resource "google_project_iam_member" "vm_log_writer" {
+  project = var.project_id
+  role    = "roles/logging.logWriter"
+  member  = "serviceAccount:${google_service_account.vm.email}"
+}
