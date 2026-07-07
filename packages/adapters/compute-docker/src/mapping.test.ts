@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ComputeSpec } from '@bonfire/core';
-import { type InspectLike, toComputeState, toCreateOptions } from './mapping.js';
+import { type InspectLike, PRIMARY_PORT_LABEL, primaryAddress, toComputeState, toCreateOptions } from './mapping.js';
 
 const palworldSpec: ComputeSpec = {
   name: 'palworld',
@@ -44,6 +44,37 @@ describe('toCreateOptions', () => {
     const noPlatform: ComputeSpec = { name: 'x', image: 'i', env: {}, ports: [], volumes: [] };
     expect('platform' in toCreateOptions(noPlatform)).toBe(false);
   });
+
+  it('labels the primary port (ports[0]) only when the spec has ports', () => {
+    expect(toCreateOptions(palworldSpec).Labels).toEqual({ [PRIMARY_PORT_LABEL]: '8211' });
+    const noPorts: ComputeSpec = { name: 'x', image: 'i', env: {}, ports: [], volumes: [] };
+    expect('Labels' in toCreateOptions(noPorts)).toBe(false);
+  });
+});
+
+describe('primaryAddress', () => {
+  const ports = {
+    '25575/tcp': [{ HostPort: '25575' }],
+    '8211/udp': [{ HostPort: '8211' }],
+  };
+
+  it('prefers the labeled primary port over the map order', () => {
+    expect(primaryAddress({ [PRIMARY_PORT_LABEL]: '8211' }, ports)).toBe('localhost:8211');
+  });
+
+  it('falls back to the first published binding without a label (pre-label containers)', () => {
+    expect(primaryAddress(undefined, ports)).toBe('localhost:25575');
+    expect(primaryAddress({}, ports)).toBe('localhost:25575');
+  });
+
+  it('falls back when the labeled port has no published binding', () => {
+    expect(primaryAddress({ [PRIMARY_PORT_LABEL]: '9999' }, ports)).toBe('localhost:25575');
+  });
+
+  it('skips unpublished entries and returns undefined when nothing is published', () => {
+    expect(primaryAddress(undefined, { '8211/udp': null, '25575/tcp': [] })).toBeUndefined();
+    expect(primaryAddress({ [PRIMARY_PORT_LABEL]: '8211' }, {})).toBeUndefined();
+  });
 });
 
 describe('toComputeState', () => {
@@ -75,10 +106,26 @@ describe('toComputeState', () => {
     expect(toComputeState(inspect({ Status: 'restarting' }))).toEqual({ tag: 'Starting' });
   });
 
-  it('exited with code 0 is Stopped; non-zero is Failed', () => {
+  it('exited with code 0 is Stopped; a genuine failure code is Failed', () => {
     expect(toComputeState(inspect({ Status: 'exited', ExitCode: 0 }))).toEqual({ tag: 'Stopped' });
-    expect(toComputeState(inspect({ Status: 'exited', ExitCode: 137 }))).toEqual({ tag: 'Failed', reason: 'exited with code 137' });
-    expect(toComputeState(inspect({ Status: 'exited', ExitCode: 1, Error: 'OOM' }))).toEqual({ tag: 'Failed', reason: 'OOM' });
+    expect(toComputeState(inspect({ Status: 'exited' }))).toEqual({ tag: 'Stopped' });
+    expect(toComputeState(inspect({ Status: 'exited', ExitCode: 1, Error: 'boom' }))).toEqual({ tag: 'Failed', reason: 'boom' });
+  });
+
+  it('never reports an empty Failed reason (docker leaves Error as "")', () => {
+    expect(toComputeState(inspect({ Status: 'exited', ExitCode: 2, Error: '' }))).toEqual({
+      tag: 'Failed',
+      reason: 'exited with code 2',
+    });
+  });
+
+  it('exited by SIGKILL/SIGTERM is Stopped (a deliberate powerOff), except when OOM-killed', () => {
+    expect(toComputeState(inspect({ Status: 'exited', ExitCode: 137 }))).toEqual({ tag: 'Stopped' });
+    expect(toComputeState(inspect({ Status: 'exited', ExitCode: 143 }))).toEqual({ tag: 'Stopped' });
+    expect(toComputeState(inspect({ Status: 'exited', ExitCode: 137, OOMKilled: true }))).toEqual({
+      tag: 'Failed',
+      reason: 'killed: out of memory',
+    });
   });
 
   it('dead and unknown statuses map to Failed', () => {

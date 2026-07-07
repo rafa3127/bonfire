@@ -10,15 +10,18 @@ import { DockerCompute } from './docker-compute.js';
 
 const NAME = 'bonfire-contract-compute';
 const IMAGE = 'nginx:alpine';
+const VOLUME = 'bonfire-contract-saves';
 const docker = new Docker();
 
-// Publishes a port so the contract can verify the surfaced address (ADR 0008). nginx listens on 80.
+// Publishes a port so the contract can verify the surfaced address (ADR 0008), and mounts a named
+// volume so the contract can exercise the persistence round-trip (ADR 0006) — DockerCompute's
+// export/import work on the container's volume, like the real game spec.
 const spec: ComputeSpec = {
   name: NAME,
   image: IMAGE,
   env: {},
   ports: [{ port: 80, protocol: 'tcp' }],
-  volumes: [],
+  volumes: [{ name: VOLUME, mountPath: '/bonfire-data' }],
 };
 
 async function removeIfExists(): Promise<void> {
@@ -26,6 +29,11 @@ async function removeIfExists(): Promise<void> {
     await docker.getContainer(NAME).remove({ force: true });
   } catch {
     // container not present — nothing to remove
+  }
+  try {
+    await docker.getVolume(VOLUME).remove();
+  } catch {
+    // volume not present (or already removed by destroy) — nothing to remove
   }
 }
 

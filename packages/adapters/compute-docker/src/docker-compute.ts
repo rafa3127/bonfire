@@ -5,7 +5,7 @@
 import { Readable } from 'node:stream';
 import Docker from 'dockerode';
 import type { ComputeHandle, ComputePort, ComputeSpec, ComputeState, StateBlob } from '@bonfire/core';
-import { toComputeState, toCreateOptions } from './mapping.js';
+import { primaryAddress, toComputeState, toCreateOptions } from './mapping.js';
 
 export class DockerCompute implements ComputePort {
   constructor(private readonly docker: Docker = new Docker()) {}
@@ -38,7 +38,7 @@ export class DockerCompute implements ComputePort {
   async getState(handle: ComputeHandle): Promise<ComputeState> {
     try {
       const info = await this.docker.getContainer(handle.id).inspect();
-      return toComputeState(info, hostAddress(info));
+      return toComputeState(info, primaryAddress(info.Config?.Labels, info.NetworkSettings?.Ports ?? {}));
     } catch (err) {
       if (statusIn(err, [404])) return { tag: 'Absent' };
       throw err;
@@ -96,17 +96,6 @@ export class DockerCompute implements ComputePort {
   }
 }
 
-// The reachable address of a running container: 'localhost:<first published host port>'. Reads the
-// inspect's port bindings; undefined when nothing is published. Lives in the I/O layer (like the
-// Mounts parsing above), verified by the integration contract rather than the unit gate.
-function hostAddress(info: Docker.ContainerInspectInfo): string | undefined {
-  const ports = info.NetworkSettings?.Ports ?? {};
-  for (const bindings of Object.values(ports)) {
-    const hostPort = bindings?.[0]?.HostPort;
-    if (hostPort) return `localhost:${hostPort}`;
-  }
-  return undefined;
-}
 
 function statusIn(err: unknown, codes: number[]): boolean {
   return (
