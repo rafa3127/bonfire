@@ -18,6 +18,7 @@
     { "path": "apps/bonfire-watchdog" },
     { "path": "apps/palworld-local" },
     { "path": "apps/palworld-discord-local" },
+    { "path": "apps/palworld-discord-gce" },
     { "path": "apps/palworld-gce" },
     { "path": "apps/palworld-gce-agent" }
   ]

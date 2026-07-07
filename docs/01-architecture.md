@@ -39,6 +39,7 @@ rule (`no-restricted-imports`) forbids imports of adapters/`node:*` with I/O ins
 | `apps/palworld-gce-agent` | In-VM idle-watch agent: auto-`rest` + heartbeat publishing (ADR 0010/0011) | everything |
 | `apps/palworld-discord-local` | Discord front door over the local slice: discord.js gateway hosting the `CommandHandler` + readiness announcements (ADR 0012, local proof) | everything |
 | `apps/bonfire-watchdog` | External sweep plane (Cloud Run, ADR 0013): HTTP host that runs `runSweep` over `GceInstanceLister` + `GceCompute` + `GcsArchive` + `GcsHeartbeat` | everything |
+| `apps/palworld-discord-gce` | Discord front door's cloud host (Cloud Run, ADR 0014): Ed25519-verified interactions webhook driving the GCE slice; cold hibernate | everything |
 
 ## The 3 ports (signatures)
 

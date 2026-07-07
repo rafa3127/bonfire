@@ -1,0 +1,26 @@
+{
+  "name": "palworld-discord-gce",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "bonfire-discord-gce": "./dist/main.js"
+  },
+  "scripts": {
+    "build": "tsc -b",
+    "clean": "tsc -b --clean",
+    "register": "node --env-file=.env dist/register-commands.js",
+    "start": "node --env-file=.env dist/main.js"
+  },
+  "dependencies": {
+    "@bonfire/core": "workspace:*",
+    "@bonfire/comms-discord": "workspace:*",
+    "@bonfire/compute-gce": "workspace:*",
+    "@bonfire/archive-gcs": "workspace:*",
+    "@bonfire/heartbeat": "workspace:*",
+    "@bonfire/heartbeat-gcs": "workspace:*",
+    "@bonfire/game-palworld": "workspace:*",
+    "pino": "^9.0.0",
+    "zod": "^3.23.0"
+  }
+}

@@ -1,0 +1,69 @@
+import { describe, expect, it } from 'vitest';
+import { loadConfig } from './config.js';
+
+const required = {
+  DISCORD_PUBLIC_KEY: 'ab'.repeat(32),
+  DISCORD_APP_ID: 'app-id',
+  ADMIN_PASSWORD: 'secret',
+  GCP_PROJECT: 'bonfire-servers',
+  GCS_BUCKET: 'save-bucket',
+  HEARTBEAT_BUCKET: 'hb-bucket',
+};
+
+describe('loadConfig (discord-gce)', () => {
+  it('applies the cloud defaults over the required minimum', () => {
+    const config = loadConfig(required);
+    expect(config.discord).toEqual({
+      publicKeyHex: 'ab'.repeat(32),
+      appId: 'app-id',
+      channelWebhookUrl: undefined,
+      channelId: undefined,
+    });
+    expect(config.compute).toMatchObject({
+      project: 'bonfire-servers',
+      zone: 'us-central1-a',
+      machineType: 'e2-standard-4',
+      dataDiskSizeGb: 30,
+      networkTag: 'bonfire-game',
+    });
+    expect(config.spec.name).toBe('palworld');
+    expect(config.spec.ports[0]).toEqual({ port: 8211, protocol: 'udp' });
+    expect(config.bucket).toBe('save-bucket');
+    expect(config.heartbeat).toEqual({ bucket: 'hb-bucket', prefix: 'heartbeats/' });
+    expect(config.game).toEqual({ restPort: 8212, gamePort: 8211, adminPassword: 'secret' });
+    expect(config.addressWaitMs).toBe(900_000);
+    expect(config.readiness).toEqual({ pollIntervalMs: 10_000, timeoutMs: 900_000 });
+    expect(config.port).toBe(8080);
+  });
+
+  it('ALWAYS wires the heartbeat into the agent sidecar env (this host cannot serve /status without it)', () => {
+    const config = loadConfig(required);
+    expect(config.compute.agentEnv).toMatchObject({
+      ADMIN_PASSWORD: 'secret',
+      HEARTBEAT_BUCKET: 'hb-bucket',
+      HEARTBEAT_PREFIX: 'heartbeats/',
+    });
+  });
+
+  it('honours the optional Discord routing + announcement config', () => {
+    const config = loadConfig({
+      ...required,
+      DISCORD_CHANNEL_WEBHOOK_URL: 'https://discord.com/api/webhooks/1/t',
+      DISCORD_CHANNEL_ID: 'chan-1',
+      AGENT_IMAGE: 'repo/agent:1',
+      VM_SERVICE_ACCOUNT: 'bonfire-vm@p.iam.gserviceaccount.com',
+    });
+    expect(config.discord.channelWebhookUrl).toBe('https://discord.com/api/webhooks/1/t');
+    expect(config.discord.channelId).toBe('chan-1');
+    expect(config.compute.agentImage).toBe('repo/agent:1');
+    expect(config.compute.serviceAccountEmail).toBe('bonfire-vm@p.iam.gserviceaccount.com');
+  });
+
+  it('rejects a boot missing any required target', () => {
+    for (const key of Object.keys(required)) {
+      const env: Record<string, string | undefined> = { ...required };
+      delete env[key];
+      expect(() => loadConfig(env), `missing ${key}`).toThrow();
+    }
+  });
+});

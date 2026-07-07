@@ -23,6 +23,10 @@ const EnvSchema = z.object({
   AGENT_IMAGE: z.string().optional(),
   POLL_INTERVAL_MS: z.coerce.number().int().positive().default(30_000), // agent watch cadence
   VM_SERVICE_ACCOUNT: z.string().optional(), // least-privilege SA the VM (and its agent's ADC) runs as
+  // Where the agent publishes its player-status heartbeat (ADR 0013 D5). Optional, but without it the
+  // watchdog's leak signal and the Discord front door's /status have nothing to read.
+  HEARTBEAT_BUCKET: z.string().min(1).optional(),
+  HEARTBEAT_PREFIX: z.string().default('heartbeats/'),
 
   // Palworld container.
   SERVER_NAME: z.string().default('Bonfire Palworld'),
@@ -114,6 +118,11 @@ export function loadConfig(env: Record<string, string | undefined>): AppConfig {
     DOUSING_TIMEOUT_MS: String(e.DOUSING_TIMEOUT_MS),
     UNREACHABLE_GRACE_MS: String(e.UNREACHABLE_GRACE_MS),
     GRACE_SECONDS: String(e.GRACE_SECONDS),
+    // Without this the agent runs but never publishes — and the watchdog's leak signal plus the
+    // Discord /status stay blind (ADR 0013 D5).
+    ...(e.HEARTBEAT_BUCKET !== undefined
+      ? { HEARTBEAT_BUCKET: e.HEARTBEAT_BUCKET, HEARTBEAT_PREFIX: e.HEARTBEAT_PREFIX }
+      : {}),
   };
 
   return {

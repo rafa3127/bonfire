@@ -53,6 +53,14 @@ describe('loadConfig (gce)', () => {
     expect(config.compute.serviceAccountEmail).toBe('bonfire-vm@p.iam.gserviceaccount.com');
   });
 
+  it('wires the heartbeat bucket into the agent env when set — and omits it when not', () => {
+    const withBucket = loadConfig({ ...required, HEARTBEAT_BUCKET: 'hb-bucket' });
+    expect(withBucket.compute.agentEnv).toMatchObject({ HEARTBEAT_BUCKET: 'hb-bucket', HEARTBEAT_PREFIX: 'heartbeats/' });
+    const without = loadConfig(required);
+    expect(without.compute.agentEnv?.HEARTBEAT_BUCKET).toBeUndefined();
+    expect(without.compute.agentEnv?.HEARTBEAT_PREFIX).toBeUndefined();
+  });
+
   it('omits agentImage and serviceAccountEmail by default (game-only, default SA)', () => {
     const config = loadConfig(required);
     expect(config.compute.agentImage).toBeUndefined();

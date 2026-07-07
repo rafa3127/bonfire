@@ -1,0 +1,152 @@
+// Env parsing for the cloud Discord front door (ADR 0014). The GCP/spec half mirrors palworld-gce
+// (same slice, different entry point); the Discord half carries the webhook-host essentials: the
+// application public key (Ed25519 verification), the app id (to PATCH the interaction's @original),
+// and the optional channel webhook + channel routing the local proof already had. No bot token here —
+// a webhook host never opens a gateway session (registration has its own script and env).
+
+import { z } from 'zod';
+import type { ComputeSpec } from '@bonfire/core';
+
+const EnvSchema = z.object({
+  // Discord application (webhook host).
+  DISCORD_PUBLIC_KEY: z.string().min(1, 'DISCORD_PUBLIC_KEY is required'),
+  DISCORD_APP_ID: z.string().min(1, 'DISCORD_APP_ID is required'),
+  DISCORD_CHANNEL_WEBHOOK_URL: z.string().url().optional(), // D6 readiness announcements (off when unset)
+  DISCORD_CHANNEL_ID: z.string().optional(), // single-entry channel -> server routing (unset = any channel)
+  READY_POLL_INTERVAL_MS: z.coerce.number().int().positive().default(10_000),
+  READY_TIMEOUT_MS: z.coerce.number().int().positive().default(900_000), // first boot pulls via SteamCMD
+
+  // GCP target (mirrors palworld-gce so one platform .env feeds both).
+  ADMIN_PASSWORD: z.string().min(1, 'ADMIN_PASSWORD is required'),
+  GCP_PROJECT: z.string().min(1, 'GCP_PROJECT is required'),
+  GCS_BUCKET: z.string().min(1, 'GCS_BUCKET is required'),
+  GCP_ZONE: z.string().default('us-central1-a'),
+  MACHINE_TYPE: z.string().default('e2-standard-4'),
+  DATA_DISK_GB: z.coerce.number().int().positive().default(30),
+  NETWORK_TAG: z.string().default('bonfire-game'),
+  AGENT_IMAGE: z.string().optional(),
+  POLL_INTERVAL_MS: z.coerce.number().int().positive().default(30_000),
+  VM_SERVICE_ACCOUNT: z.string().optional(),
+
+  // The heartbeat is REQUIRED here (unlike palworld-gce): with the game REST firewalled, it is the
+  // ONLY source /bonfire status and /bonfire who have (ADR 0012 D5.1).
+  HEARTBEAT_BUCKET: z.string().min(1, 'HEARTBEAT_BUCKET is required'),
+  HEARTBEAT_PREFIX: z.string().default('heartbeats/'),
+
+  // Palworld container (identical to palworld-gce).
+  SERVER_NAME: z.string().default('Bonfire Palworld'),
+  IMAGE: z.string().default('thijsvanloef/palworld-server-docker:latest'),
+  INSTANCE_NAME: z.string().default('palworld'), // GCE VM name + the archive id + the heartbeat key
+  PLAYERS: z.coerce.number().int().positive().default(16),
+  GAME_PORT: z.coerce.number().int().positive().default(8211),
+  RCON_PORT: z.coerce.number().int().positive().default(25575),
+  REST_PORT: z.coerce.number().int().positive().default(8212),
+
+  // Session tuning forwarded to the in-VM agent + the local bounds this host itself needs.
+  EMBER_GRACE_MS: z.coerce.number().int().positive().default(600_000),
+  KINDLE_TIMEOUT_MS: z.coerce.number().int().positive().default(900_000), // also bounds the address wait
+  DOUSING_TIMEOUT_MS: z.coerce.number().int().positive().default(120_000),
+  UNREACHABLE_GRACE_MS: z.coerce.number().int().positive().default(120_000),
+  GRACE_SECONDS: z.coerce.number().int().nonnegative().default(30),
+
+  PORT: z.coerce.number().int().positive().default(8080), // Cloud Run injects PORT
+});
+
+export interface DiscordHostConnection {
+  publicKeyHex: string;
+  appId: string;
+  channelWebhookUrl: string | undefined;
+  channelId: string | undefined;
+}
+
+export interface ComputeConfig {
+  project: string;
+  zone: string;
+  machineType: string;
+  dataDiskSizeGb: number;
+  networkTag: string;
+  agentImage?: string;
+  agentEnv?: Record<string, string>;
+  serviceAccountEmail?: string;
+}
+
+export interface AppConfig {
+  discord: DiscordHostConnection;
+  spec: ComputeSpec;
+  compute: ComputeConfig;
+  bucket: string;
+  heartbeat: { bucket: string; prefix: string };
+  game: { restPort: number; gamePort: number; adminPassword: string };
+  graceSeconds: number;
+  addressWaitMs: number; // how long the readiness watcher waits for the VM's dynamic address
+  readiness: { pollIntervalMs: number; timeoutMs: number };
+  port: number;
+}
+
+export function loadConfig(env: Record<string, string | undefined>): AppConfig {
+  const e = EnvSchema.parse(env);
+
+  const spec: ComputeSpec = {
+    name: e.INSTANCE_NAME,
+    image: e.IMAGE,
+    env: {
+      ADMIN_PASSWORD: e.ADMIN_PASSWORD,
+      SERVER_NAME: e.SERVER_NAME,
+      PLAYERS: String(e.PLAYERS),
+      COMMUNITY: 'false',
+      RCON_ENABLED: 'true',
+      RCON_PORT: String(e.RCON_PORT),
+      REST_API_ENABLED: 'true',
+      REST_API_PORT: String(e.REST_PORT),
+    },
+    // The game port leads: it becomes the primary port GceCompute surfaces in ComputeState.address.
+    ports: [
+      { port: e.GAME_PORT, protocol: 'udp' },
+      { port: e.RCON_PORT, protocol: 'tcp' },
+      { port: e.REST_PORT, protocol: 'tcp' },
+    ],
+    volumes: [{ name: 'data', mountPath: '/palworld' }],
+  };
+
+  // The agent sidecar's env (its own var names, delivered via the base64 env-file). The heartbeat
+  // wiring is unconditional: this host cannot serve /status without it (ADR 0012 D5.1).
+  const agentEnv: Record<string, string> = {
+    ADMIN_PASSWORD: e.ADMIN_PASSWORD,
+    REST_PORT: String(e.REST_PORT),
+    POLL_INTERVAL_MS: String(e.POLL_INTERVAL_MS),
+    EMBER_GRACE_MS: String(e.EMBER_GRACE_MS),
+    KINDLE_TIMEOUT_MS: String(e.KINDLE_TIMEOUT_MS),
+    DOUSING_TIMEOUT_MS: String(e.DOUSING_TIMEOUT_MS),
+    UNREACHABLE_GRACE_MS: String(e.UNREACHABLE_GRACE_MS),
+    GRACE_SECONDS: String(e.GRACE_SECONDS),
+    HEARTBEAT_BUCKET: e.HEARTBEAT_BUCKET,
+    HEARTBEAT_PREFIX: e.HEARTBEAT_PREFIX,
+  };
+
+  return {
+    discord: {
+      publicKeyHex: e.DISCORD_PUBLIC_KEY,
+      appId: e.DISCORD_APP_ID,
+      channelWebhookUrl: e.DISCORD_CHANNEL_WEBHOOK_URL,
+      channelId: e.DISCORD_CHANNEL_ID,
+    },
+    spec,
+    compute: {
+      project: e.GCP_PROJECT,
+      zone: e.GCP_ZONE,
+      machineType: e.MACHINE_TYPE,
+      dataDiskSizeGb: e.DATA_DISK_GB,
+      networkTag: e.NETWORK_TAG,
+      ...(e.AGENT_IMAGE !== undefined ? { agentImage: e.AGENT_IMAGE } : {}),
+      agentEnv,
+      ...(e.VM_SERVICE_ACCOUNT !== undefined ? { serviceAccountEmail: e.VM_SERVICE_ACCOUNT } : {}),
+    },
+    bucket: e.GCS_BUCKET,
+    heartbeat: { bucket: e.HEARTBEAT_BUCKET, prefix: e.HEARTBEAT_PREFIX },
+    game: { restPort: e.REST_PORT, gamePort: e.GAME_PORT, adminPassword: e.ADMIN_PASSWORD },
+    graceSeconds: e.GRACE_SECONDS,
+    addressWaitMs: e.KINDLE_TIMEOUT_MS,
+    readiness: { pollIntervalMs: e.READY_POLL_INTERVAL_MS, timeoutMs: e.READY_TIMEOUT_MS },
+    port: e.PORT,
+  };
+}

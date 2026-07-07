@@ -1,0 +1,19 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "dist",
+    "tsBuildInfoFile": "dist/.tsbuildinfo"
+  },
+  "references": [
+    { "path": "../../packages/core" },
+    { "path": "../../packages/heartbeat" },
+    { "path": "../../packages/adapters/comms-discord" },
+    { "path": "../../packages/adapters/compute-gce" },
+    { "path": "../../packages/adapters/archive-gcs" },
+    { "path": "../../packages/adapters/heartbeat-gcs" },
+    { "path": "../../packages/adapters/game-palworld" }
+  ],
+  "include": ["src/**/*.ts"],
+  "exclude": ["dist", "**/*.test.ts", "**/*.integration.test.ts"]
+}

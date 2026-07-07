@@ -1,0 +1,188 @@
+// The webhook surface over real loopback HTTP with REAL Ed25519 signatures (node:crypto keypairs) —
+// no Discord, no GCP, no mocks of the crypto. The handler and the @original edit are injected.
+
+import { generateKeyPairSync, sign as cryptoSign, type KeyObject } from 'node:crypto';
+import type { Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { describe, expect, it } from 'vitest';
+import { publicKeyFromHex, type ParsedCommand } from '@bonfire/comms-discord';
+import { createDiscordServer, type DiscordServerDeps } from './server.js';
+
+const { publicKey, privateKey } = generateKeyPairSync('ed25519');
+function toDiscordHex(key: KeyObject): string {
+  const spki = key.export({ format: 'der', type: 'spki' });
+  return spki.subarray(spki.length - 32).toString('hex');
+}
+const verificationKey = publicKeyFromHex(toDiscordHex(publicKey));
+
+function signedHeaders(body: string, timestamp = '1720000000'): Record<string, string> {
+  const signature = cryptoSign(null, Buffer.concat([Buffer.from(timestamp), Buffer.from(body)]), privateKey);
+  return {
+    'content-type': 'application/json',
+    'x-signature-ed25519': signature.toString('hex'),
+    'x-signature-timestamp': timestamp,
+  };
+}
+
+const COMMAND_BODY = JSON.stringify({
+  type: 2,
+  token: 'tok-1',
+  channel_id: 'chan-1',
+  data: { name: 'bonfire', options: [{ name: 'light' }] },
+  member: { permissions: '32' },
+});
+
+const quietLog = { info: (): void => undefined, error: (): void => undefined };
+
+interface Ran {
+  parsed: ParsedCommand;
+  authorized: boolean;
+  reply: (content: string) => Promise<void>;
+}
+
+function deps(overrides: Partial<DiscordServerDeps> = {}): DiscordServerDeps & { ran: Ran[]; edits: [string, string][] } {
+  const ran: Ran[] = [];
+  const edits: [string, string][] = [];
+  return {
+    publicKey: verificationKey,
+    handleCommand: (parsed, ctx, reply) => {
+      ran.push({ parsed, authorized: ctx.authorized, reply });
+      return reply('outcome ✔');
+    },
+    editOriginal: (token, content) => {
+      edits.push([token, content]);
+      return Promise.resolve();
+    },
+    log: quietLog,
+    ran,
+    edits,
+    ...overrides,
+  };
+}
+
+async function withServer(
+  d: DiscordServerDeps,
+  run: (post: (body: string, headers?: Record<string, string>) => Promise<Response>, baseUrl: string) => Promise<void>,
+): Promise<void> {
+  const server: Server = createDiscordServer(d);
+  await new Promise<void>((resolve) => server.listen(0, resolve));
+  const { port } = server.address() as AddressInfo;
+  const baseUrl = `http://127.0.0.1:${port}`;
+  const post = (body: string, headers = signedHeaders(body)): Promise<Response> =>
+    fetch(`${baseUrl}/interactions`, { method: 'POST', headers, body });
+  try {
+    await run(post, baseUrl);
+  } finally {
+    await new Promise<void>((resolve, reject) => server.close((err) => (err === undefined ? resolve() : reject(err))));
+  }
+}
+
+// The async continuation (handleCommand -> editOriginal) runs after the HTTP response; give the
+// event loop a tick to flush it before asserting.
+const flush = (): Promise<void> => new Promise((resolve) => setImmediate(resolve));
+
+describe('createDiscordServer — signature gate', () => {
+  it('rejects an unsigned request', async () => {
+    await withServer(deps(), async (post) => {
+      const res = await post(COMMAND_BODY, { 'content-type': 'application/json' });
+      expect(res.status).toBe(401);
+    });
+  });
+
+  it('rejects a body that does not match its signature', async () => {
+    await withServer(deps(), async (post) => {
+      const res = await post(COMMAND_BODY, signedHeaders('{"type":1}')); // signed OTHER bytes
+      expect(res.status).toBe(401);
+    });
+  });
+
+  it('rejects a tampered timestamp', async () => {
+    await withServer(deps(), async (post) => {
+      const headers = { ...signedHeaders(COMMAND_BODY), 'x-signature-timestamp': '9999999999' };
+      const res = await post(COMMAND_BODY, headers);
+      expect(res.status).toBe(401);
+    });
+  });
+});
+
+describe('createDiscordServer — routing', () => {
+  it('answers the PING handshake with PONG', async () => {
+    const body = JSON.stringify({ type: 1 });
+    await withServer(deps(), async (post) => {
+      const res = await post(body);
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({ type: 1 });
+    });
+  });
+
+  it('defers a command within the ack window, then edits @original with the outcome', async () => {
+    const d = deps();
+    await withServer(d, async (post) => {
+      const res = await post(COMMAND_BODY);
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({ type: 5 }); // DEFERRED — the 3s ack
+      await flush();
+      expect(d.ran).toHaveLength(1);
+      expect(d.ran[0]).toMatchObject({ parsed: { intent: { tag: 'Light' }, tier: 'gamer' }, authorized: true });
+      expect(d.edits).toEqual([['tok-1', 'outcome ✔']]);
+    });
+  });
+
+  it('answers an unknown command ephemerally without running anything', async () => {
+    const d = deps();
+    const body = JSON.stringify({ type: 2, token: 't', data: { name: 'nope' } });
+    await withServer(d, async (post) => {
+      const res = await post(body);
+      expect(await res.json()).toEqual({ type: 4, data: { content: '❓ Unknown command.', flags: 64 } });
+      await flush();
+      expect(d.ran).toHaveLength(0);
+    });
+  });
+
+  it('refuses an unmapped channel when routing is configured', async () => {
+    const d = deps({ channelId: 'the-right-channel' });
+    await withServer(d, async (post) => {
+      const res = await post(COMMAND_BODY);
+      const json = (await res.json()) as { type: number; data: { content: string } };
+      expect(json.type).toBe(4);
+      expect(json.data.content).toMatch(/does not control any bonfire/);
+    });
+  });
+
+  it('is a 400 for verified-but-unsupported payloads (bad JSON, wrong type)', async () => {
+    await withServer(deps(), async (post) => {
+      expect((await post('not json at all')).status).toBe(400);
+      expect((await post(JSON.stringify({ type: 3 }))).status).toBe(400);
+    });
+  });
+
+  it('a handler/transport failure after the ack is logged, never thrown', async () => {
+    const errors: string[] = [];
+    const d = deps({
+      handleCommand: () => Promise.reject(new Error('edit failed')),
+      log: { info: (): void => undefined, error: (m: string): void => void errors.push(m) },
+    });
+    await withServer(d, async (post) => {
+      const res = await post(COMMAND_BODY);
+      expect(res.status).toBe(200); // the ack already went out
+      await flush();
+      expect(errors[0]).toMatch(/edit failed/);
+    });
+  });
+
+  it('serves /healthz and 404s everything else', async () => {
+    await withServer(deps(), async (_post, baseUrl) => {
+      expect((await fetch(`${baseUrl}/healthz`)).status).toBe(200);
+      expect((await fetch(`${baseUrl}/interactions`)).status).toBe(404); // GET
+      expect((await fetch(`${baseUrl}/other`, { method: 'POST' })).status).toBe(404);
+    });
+  });
+
+  it('caps the body size', async () => {
+    await withServer(deps(), async (post) => {
+      const huge = '.'.repeat(1_100_000);
+      const res = await post(huge, signedHeaders(huge));
+      expect(res.status).toBe(413);
+    });
+  });
+});

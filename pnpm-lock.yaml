@@ -51,6 +51,36 @@ importers:
         specifier: ^3.23.0
         version: 3.25.76
 
+  apps/palworld-discord-gce:
+    dependencies:
+      '@bonfire/archive-gcs':
+        specifier: workspace:*
+        version: link:../../packages/adapters/archive-gcs
+      '@bonfire/comms-discord':
+        specifier: workspace:*
+        version: link:../../packages/adapters/comms-discord
+      '@bonfire/compute-gce':
+        specifier: workspace:*
+        version: link:../../packages/adapters/compute-gce
+      '@bonfire/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      '@bonfire/game-palworld':
+        specifier: workspace:*
+        version: link:../../packages/adapters/game-palworld
+      '@bonfire/heartbeat':
+        specifier: workspace:*
+        version: link:../../packages/heartbeat
+      '@bonfire/heartbeat-gcs':
+        specifier: workspace:*
+        version: link:../../packages/adapters/heartbeat-gcs
+      pino:
+        specifier: ^9.0.0
+        version: 9.14.0
+      zod:
+        specifier: ^3.23.0
+        version: 3.25.76
+
   apps/palworld-discord-local:
     dependencies:
       '@bonfire/archive-local':
