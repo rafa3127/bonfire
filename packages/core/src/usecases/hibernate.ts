@@ -51,14 +51,17 @@ export async function hibernate(
   return coldStore(ports, ctx, { archiveId: opts.archiveId });
 }
 
-// Provision → load → import → powerOn. Returns a context carrying the fresh handle.
+// Load → provision → import → powerOn. Returns a context carrying the fresh handle. The archive is
+// opened FIRST (ADR 0006 amendment): a missing archive must fail before anything is provisioned —
+// cloud compute starts billing (and booting) on creation, so provision-then-load left an orphaned,
+// RUNNING machine behind every failed wake. Same fail-fast stance as hibernate's handle check.
 export async function wake(
   ports: HibernationPorts,
   ctx: RuntimeContext,
   opts: { archiveId: string },
 ): Promise<RuntimeContext> {
-  const handle = await ports.compute.provision(ctx.spec);
   const blob = await ports.archive.load(opts.archiveId);
+  const handle = await ports.compute.provision(ctx.spec);
   await ports.compute.importState(handle, blob); // restore before powering on
   await ports.compute.powerOn(handle);
   return { ...ctx, handle };

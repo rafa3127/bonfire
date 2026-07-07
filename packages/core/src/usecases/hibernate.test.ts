@@ -126,17 +126,24 @@ describe('coldStore', () => {
 });
 
 describe('wake', () => {
-  it('provisions, loads, imports, then powers on — strictly in order', async () => {
+  it('loads, provisions, imports, then powers on — strictly in order (archive first, ADR 0006 amendment)', async () => {
     const stored = blobOf('world');
     const { ports, calls, rec } = makePorts(blobOf('unused'), stored);
     const ctx = await wake(ports, { spec }, { archiveId: 'pal' });
     expect(calls).toEqual([
-      'provision:palworld',
       'archive.load:pal',
+      'provision:palworld',
       'importState:container-1',
       'powerOn:container-1',
     ]);
     expect(rec.imported).toBe(stored); // the archived blob is exactly what gets restored
     expect(ctx).toEqual({ spec, handle }); // carries the fresh handle
+  });
+
+  it('provisions NOTHING when the archive is missing (a failed wake must not orphan compute)', async () => {
+    const { ports, calls } = makePorts(blobOf('a'), blobOf('b'));
+    ports.archive.load = () => Promise.reject(new Error("archive 'pal' not found"));
+    await expect(wake(ports, { spec }, { archiveId: 'pal' })).rejects.toThrow(/not found/);
+    expect(calls).toEqual([]); // fail-fast: no VM, no disk, nothing to clean up or bill
   });
 });

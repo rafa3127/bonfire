@@ -83,3 +83,13 @@ deferred to Milestone 5 — it needs the clock + externalized session state alre
   destroy, reversible via `wake`).
 - **Open risk** (out of scope here): `exportState` on a *stopped* GCE VM — reading the disk without a
   live VM — resolved in the GCE adapter's own design (likely shutdown/startup scripts).
+
+---
+
+**Amendment (2026-07-07, found live in the batched cloud run):** `wake`'s order is now
+`archive.load → provision → importState → powerOn` — the archive is opened **before** anything is
+provisioned. The original order (`provision` first) left an orphaned, RUNNING VM (GCE starts an
+instance on insert) whenever the archive was missing: the failed wake had already created compute it
+never cleaned up, and the auto-reconciling boot then installed a fresh world on it. Loading first is
+the same fail-fast stance `hibernate` already takes with its handle check: never create (or destroy)
+anything if a precondition of the restore is missing.

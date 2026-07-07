@@ -119,7 +119,7 @@ order (archiving only ever against a stopped server):
 
 ```
 hibernate: game.saveAndShutdown → (confirm stopped) → compute.exportState → archive.save → compute.destroy
-wake:      compute.provision → archive.load → compute.importState → compute.powerOn
+wake:      archive.load → compute.provision → compute.importState → compute.powerOn
 ```
 
 The state machine is untouched: `DARK` stays the user-facing "off"; archival is infra below it. A
