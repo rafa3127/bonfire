@@ -15,6 +15,7 @@ export { DiscordNotifier } from './discord-notifier.js';
 export type { DiscordNotifierOptions, HttpClient, HttpInit, HttpResponse } from './discord-notifier.js';
 
 export { parseInteraction } from './parse.js';
+export { helpText } from './help.js';
 export type { CommandIntent, CommandTier, ParsedCommand, DiscordInteraction } from './parse.js';
 
 export { CommandHandler } from './command-handler.js';

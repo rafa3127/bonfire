@@ -9,6 +9,7 @@ describe('parseInteraction', () => {
     });
     expect(parseInteraction({ commandName: 'bonfire', subcommand: 'status' })?.intent.tag).toBe('Status');
     expect(parseInteraction({ commandName: 'bonfire', subcommand: 'who' })?.intent.tag).toBe('Who');
+    expect(parseInteraction({ commandName: 'bonfire', subcommand: 'help' })?.intent.tag).toBe('Help');
   });
 
   it('maps admin subcommands to admin-tier intents', () => {
@@ -18,6 +19,7 @@ describe('parseInteraction', () => {
       ['rest', 'Rest'],
       ['hibernate', 'Hibernate'],
       ['destroy', 'Destroy'],
+      ['help', 'Help'],
     ] as const) {
       const parsed = parseInteraction({ commandName: 'bonfire-admin', subcommand: sub });
       expect(parsed).toEqual({ intent: { tag }, tier: 'admin' });

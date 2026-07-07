@@ -8,6 +8,7 @@ import type {
 } from '@bonfire/core';
 import { FakeArchive, FakeGameServer } from '@bonfire/test-support';
 import { CommandHandler, type CommandHandlerPorts } from './command-handler.js';
+import { helpText } from './help.js';
 import type { Heartbeat, HeartbeatRecord, HeartbeatReader } from '@bonfire/heartbeat';
 import type { CommandIntent, CommandTier } from './parse.js';
 
@@ -128,6 +129,28 @@ describe('CommandHandler — authorization', () => {
   });
 });
 
+describe('CommandHandler — help', () => {
+  it('replies the gamer help to /bonfire help without touching any port', async () => {
+    const compute = new StubCompute(RUNNING);
+    const { handler, replies } = setup(compute);
+    await handler.handle(gamer('Help'), { authorized: false });
+    expect(replies[0]).toBe(helpText('gamer'));
+    expect(compute.powerOns + compute.destroys + compute.provisions).toBe(0);
+  });
+
+  it('replies the admin help to an authorized /bonfire-admin help', async () => {
+    const { handler, replies } = setup(new StubCompute(RUNNING));
+    await handler.handle(admin('Help'), { authorized: true });
+    expect(replies[0]).toBe(helpText('admin'));
+  });
+
+  it('gates the admin help like any other admin command', async () => {
+    const { handler, replies } = setup(new StubCompute(RUNNING));
+    await handler.handle(admin('Help'), { authorized: false });
+    expect(replies).toEqual(['⛔ That is an admin command.']);
+  });
+});
+
 describe('CommandHandler — light (gamer)', () => {
   it('reports already-lit when running', async () => {
     const { handler, replies } = setup(new StubCompute(RUNNING));
@@ -152,7 +175,7 @@ describe('CommandHandler — light (gamer)', () => {
     const { handler, replies } = setup(compute);
     await handler.handle(gamer('Light'), { authorized: false });
     expect(compute.powerOns).toBe(1);
-    expect(replies[0]).toBe('🔥 The bonfire is lit at `1.2.3.4:8211`.');
+    expect(replies[0]).toBe('🔥 Kindling — the server is coming up at `1.2.3.4:8211`. It takes a few minutes to become joinable.');
   });
 
   it('wakes a hibernated server from the archive and announces it', async () => {
@@ -165,15 +188,15 @@ describe('CommandHandler — light (gamer)', () => {
     await handler.handle(gamer('Light'), { authorized: false });
     expect(compute.provisions).toBe(1);
     expect(archive.calls.load).toContain('palworld');
-    expect(replies[0]).toMatch(/lit at `1\.2\.3\.4:8211`/);
+    expect(replies[0]).toMatch(/coming up at `1\.2\.3\.4:8211`/);
   });
 
-  it('announces a pending address when the server is not running yet', async () => {
+  it('announces ignition without an address when the server is not running yet', async () => {
     const compute = new StubCompute({ tag: 'Stopped' });
     compute.afterPowerOn = { tag: 'Starting' };
     const { handler, replies } = setup(compute);
     await handler.handle(gamer('Light'), { authorized: false });
-    expect(replies[0]).toMatch(/address will follow/);
+    expect(replies[0]).toBe('🔥 Kindling — the server is coming up. It takes a few minutes to become joinable.');
   });
 
   it('surfaces a failed state', async () => {
@@ -248,7 +271,7 @@ describe('CommandHandler — admin lifecycle', () => {
     await handler.handle(admin('Kindle'), { authorized: true });
     expect(compute.provisions).toBe(1);
     expect(compute.powerOns).toBe(1);
-    expect(replies[0]).toMatch(/lit at `1\.2\.3\.4:8211`/);
+    expect(replies[0]).toMatch(/coming up at `1\.2\.3\.4:8211`/);
   });
 
   it('wake restores from the archive and announces', async () => {
@@ -260,7 +283,7 @@ describe('CommandHandler — admin lifecycle', () => {
     const { handler, replies } = setup(compute, { archive });
     await handler.handle(admin('Wake'), { authorized: true });
     expect(archive.calls.load).toContain('palworld');
-    expect(replies[0]).toMatch(/lit at/);
+    expect(replies[0]).toMatch(/coming up at/);
   });
 
   it('rest force-powers-off', async () => {

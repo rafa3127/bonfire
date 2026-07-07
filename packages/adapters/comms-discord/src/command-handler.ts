@@ -14,7 +14,8 @@ import type {
   GameServerPort,
 } from '@bonfire/core';
 import type { HeartbeatReader } from '@bonfire/heartbeat';
-import type { CommandIntent, ParsedCommand } from './parse.js';
+import { helpText } from './help.js';
+import type { ParsedCommand } from './parse.js';
 
 export interface CommandHandlerPorts {
   readonly compute: ComputePort;
@@ -48,13 +49,13 @@ export class CommandHandler {
       return;
     }
     try {
-      await this.dispatch(parsed.intent);
+      await this.dispatch(parsed);
     } catch (err) {
       await this.ports.reply(`⚠️ \`${parsed.intent.tag}\` failed: ${messageOf(err)}`);
     }
   }
 
-  private dispatch(intent: CommandIntent): Promise<void> {
+  private dispatch({ intent, tier }: ParsedCommand): Promise<void> {
     switch (intent.tag) {
       case 'Light':
         return this.light();
@@ -62,6 +63,8 @@ export class CommandHandler {
         return this.status();
       case 'Who':
         return this.who();
+      case 'Help':
+        return this.ports.reply(helpText(tier));
       case 'Kindle':
         return this.kindle();
       case 'Wake':
@@ -173,12 +176,17 @@ export class CommandHandler {
 
   // --- helpers ---
 
+  // Honest wording: a Running compute is NOT a joinable game — the server inside boots for minutes
+  // after power-on. The reply announces ignition; readiness is announced out-of-band when the game
+  // answers (ADR 0012 D6: the outcome goes out over the channel webhook, not the interaction reply).
   private async announceLit(handle: ComputeHandle = this.currentHandle): Promise<void> {
     const state = await this.ports.compute.getState(handle);
     if (state.tag === 'Running' && state.address !== undefined) {
-      return this.ports.reply(`🔥 The bonfire is lit at \`${state.address}\`.`);
+      return this.ports.reply(
+        `🔥 Kindling — the server is coming up at \`${state.address}\`. It takes a few minutes to become joinable.`,
+      );
     }
-    return this.ports.reply('🔥 The bonfire is being lit; the address will follow shortly.');
+    return this.ports.reply('🔥 Kindling — the server is coming up. It takes a few minutes to become joinable.');
   }
 
   private hibernationPorts(host: string): { compute: ComputePort; game: GameServerPort; archive: ArchivePort } {

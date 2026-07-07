@@ -38,6 +38,12 @@ describe('DiscordNotifier', () => {
     for (const n of all) await expect(notifier.notify(n)).resolves.toBeUndefined();
   });
 
+  it('posts raw app-level content verbatim (the D6 result flow)', async () => {
+    const { http, calls } = recordingHttp();
+    await new DiscordNotifier({ webhookUrl: WEBHOOK, http }).post('🔥 ready to join!');
+    expect(JSON.parse(calls[0]?.init?.body ?? '{}')).toEqual({ content: '🔥 ready to join!' });
+  });
+
   it('throws when the webhook POST fails', async () => {
     const { http } = recordingHttp({ ok: false, status: 404 });
     const notifier = new DiscordNotifier({ webhookUrl: WEBHOOK, http });

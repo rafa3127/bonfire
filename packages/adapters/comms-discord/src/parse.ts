@@ -10,6 +10,7 @@ export type CommandIntent =
   | { tag: 'Light' } // gamer: turn it on (the handler resolves powerOn vs wake by current state)
   | { tag: 'Status' } // gamer: is it up + how many online
   | { tag: 'Who' } // gamer: who is online
+  | { tag: 'Help' } // both tiers: explain this tier's flows (the reply text is tier-specific)
   | { tag: 'Kindle' } // admin: explicit provision + power on
   | { tag: 'Wake' } // admin: explicit restore-from-archive + power on
   | { tag: 'Rest' } // admin: force power off (non-graceful; ADR 0012 D5.2)
@@ -34,6 +35,7 @@ const GAMER_INTENTS: Readonly<Record<string, CommandIntent>> = {
   light: { tag: 'Light' },
   status: { tag: 'Status' },
   who: { tag: 'Who' },
+  help: { tag: 'Help' },
 };
 
 const ADMIN_INTENTS: Readonly<Record<string, CommandIntent>> = {
@@ -42,6 +44,7 @@ const ADMIN_INTENTS: Readonly<Record<string, CommandIntent>> = {
   rest: { tag: 'Rest' },
   hibernate: { tag: 'Hibernate' },
   destroy: { tag: 'Destroy' },
+  help: { tag: 'Help' },
 };
 
 export function parseInteraction(interaction: DiscordInteraction): ParsedCommand | null {

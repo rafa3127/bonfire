@@ -40,10 +40,17 @@ export class DiscordNotifier implements Pick<CommunicationPort, 'notify'> {
   }
 
   async notify(notification: DomainNotification): Promise<void> {
+    await this.post(formatNotification(notification));
+  }
+
+  // Raw outbound primitive: post an already-formatted message to the channel webhook. `notify` is
+  // this plus the domain formatter; hosts also use it directly for app-level announcements that are
+  // not DomainNotifications (e.g. the "ready to join" message of the D6 result flow).
+  async post(content: string): Promise<void> {
     const res = await this.http(this.webhookUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ content: formatNotification(notification) }),
+      body: JSON.stringify({ content }),
     });
     // A channel webhook returns 204 No Content on success. Surface a failed POST so the shell's
     // resilience (ADR 0005) can log/retry it; a dropped notification must not pass silently.

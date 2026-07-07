@@ -27,6 +27,7 @@ export const GAMER_COMMAND: SlashCommand = {
     { name: 'light', description: 'Light the bonfire (turn the server on).' },
     { name: 'status', description: 'Is the bonfire lit, and how many are online?' },
     { name: 'who', description: 'Who is online right now?' },
+    { name: 'help', description: 'What each /bonfire command does.' },
   ],
 };
 
@@ -40,6 +41,7 @@ export const ADMIN_COMMAND: SlashCommand = {
     { name: 'rest', description: 'Force the server to power off (non-graceful).' },
     { name: 'hibernate', description: 'Save, archive the world, then destroy the VM and disk.' },
     { name: 'destroy', description: 'Delete the VM and disk with no archive.' },
+    { name: 'help', description: 'What each admin command does and its guarantees.' },
   ],
 };
 
