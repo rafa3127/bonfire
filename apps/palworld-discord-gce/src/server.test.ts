@@ -170,9 +170,9 @@ describe('createDiscordServer — routing', () => {
     });
   });
 
-  it('serves /healthz and 404s everything else', async () => {
+  it('serves /health and 404s everything else', async () => {
     await withServer(deps(), async (_post, baseUrl) => {
-      expect((await fetch(`${baseUrl}/healthz`)).status).toBe(200);
+      expect((await fetch(`${baseUrl}/health`)).status).toBe(200);
       expect((await fetch(`${baseUrl}/interactions`)).status).toBe(404); // GET
       expect((await fetch(`${baseUrl}/other`, { method: 'POST' })).status).toBe(404);
     });

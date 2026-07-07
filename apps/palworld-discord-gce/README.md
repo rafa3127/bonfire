@@ -11,7 +11,7 @@ behind Discord's interactions webhook.
 | Route | Behaviour |
 |-------|-----------|
 | `POST /interactions` | Discord's interactions endpoint: Ed25519-verify → PING/PONG → route → DEFERRED ack → handle → PATCH `@original`. |
-| `GET /healthz` | Liveness probe. |
+| `GET /health` | Liveness probe. |
 
 Discord cannot present OIDC, so the service is **public at the IAM layer** and **every request is
 Ed25519-verified in-app** against `DISCORD_PUBLIC_KEY` (over the exact raw body). Unsigned or

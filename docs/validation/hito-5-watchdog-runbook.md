@@ -42,11 +42,11 @@ terraform plan   # confirm clean (no drift)
 
 ## 3. Smoke the service
 
-`/healthz` is IAM-gated like everything else, so call it authenticated:
+`/health` is IAM-gated like everything else, so call it authenticated:
 
 ```bash
 URL=$(terraform output -raw watchdog_url)
-curl -H "Authorization: Bearer $(gcloud auth print-identity-token)" $URL/healthz   # expect {"ok":true}
+curl -H "Authorization: Bearer $(gcloud auth print-identity-token)" $URL/health   # expect {"ok":true}
 ```
 
 A manual sweep against an empty zone must answer an empty result set:
@@ -103,3 +103,7 @@ Cloud Run request logs), proving the OIDC path end to end.
 ## Defects found
 
 _Record here what the run surfaces, as the Milestone 3 runbook does._
+
+- **2026-07-07 — `/healthz` is a GFE-reserved path.** Google's frontend intercepts `/healthz` on
+  `run.app` hosts and answers its own HTML 404 before the request reaches the container (any method;
+  `/health` and every other path route normally). Both services renamed their probe to `/health`.

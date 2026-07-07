@@ -19,7 +19,7 @@ It composes the same adapters the CLI uses (`GceCompute`, `GcsArchive`, `GcsHear
 | Route | Behaviour |
 |-------|-----------|
 | `POST /sweep` | Runs one sweep pass; responds `{ sweptAt, results }` (one entry per server). |
-| `GET /healthz` | Liveness probe; no sweep. |
+| `GET /health` | Liveness probe; no sweep. |
 
 **Authentication is not handled in the app.** The Cloud Run service must require authenticated
 invocations, with `roles/run.invoker` granted only to the Scheduler's service account (OIDC). A request

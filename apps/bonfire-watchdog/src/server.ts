@@ -23,7 +23,9 @@ export function createWatchdogServer(deps: WatchdogServerDeps): Server {
     };
 
     // Liveness probe (also handy for a manual smoke): cheap, no sweep.
-    if (req.method === 'GET' && req.url === '/healthz') {
+    // /health, NOT /healthz: Google's frontend intercepts /healthz on run.app hosts and answers its
+    // own 404 before the request ever reaches the container (found live in the batched run).
+    if (req.method === 'GET' && req.url === '/health') {
       respond(200, { ok: true });
       return;
     }

@@ -88,14 +88,14 @@ describe('createWatchdogServer', () => {
     });
   });
 
-  it('GET /healthz answers cheaply without sweeping', async () => {
+  it('GET /health answers cheaply without sweeping', async () => {
     let swept = false;
     const sweep = (): Promise<SweepResult[]> => {
       swept = true;
       return Promise.resolve([]);
     };
     await withServer({ sweep, log: quietLog }, async (baseUrl) => {
-      const res = await fetch(`${baseUrl}/healthz`);
+      const res = await fetch(`${baseUrl}/health`);
       expect(res.status).toBe(200);
       expect(await res.json()).toEqual({ ok: true });
       expect(swept).toBe(false);
