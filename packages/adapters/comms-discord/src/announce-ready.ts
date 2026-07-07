@@ -1,8 +1,9 @@
-// Readiness watcher — the local realization of the ADR 0012 D6 result flow: the interaction gets an
-// immediate ack, the long operation runs async, and the OUTCOME is published to the channel webhook
-// (which, unlike an interaction follow-up, has no 15-minute window). The container reports Running
-// within seconds of a light/kindle/wake, but the game inside takes minutes to accept players; this
-// polls the game REST until it answers and then tells the channel it is ready to join.
+// Readiness watcher — the ADR 0012 D6 result flow, shared by every front-door host (local gateway
+// and cloud webhook): the interaction gets an immediate ack, the long operation runs async, and the
+// OUTCOME is published to the channel webhook (which, unlike an interaction follow-up, has no
+// 15-minute window). The compute reports Running within seconds of a light/kindle/wake, but the game
+// inside takes minutes to accept players; this polls the game REST until it answers and then tells
+// the channel it is ready to join.
 //
 // The sleep is injected so the loop is unit-testable without real time.
 

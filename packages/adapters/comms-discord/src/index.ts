@@ -5,8 +5,8 @@
 //    one-shot use-case), with no live engine. `core` is untouched.
 //  - the two-tier slash command definitions. It CONSUMES the player-status heartbeat port, which now
 //    lives in @bonfire/heartbeat (shared with the watchdog and the in-VM agent), not here.
-// Deferred to the cloud run: the live Cloud Function host and the Discord application/command
-// registration. (The real heartbeat over GCS now lands in Milestone 5, ADR 0013 D5.)
+//  - host-side building blocks shared by the gateway (local) and webhook (cloud) hosts: Ed25519
+//    request verification, the D6 readiness watcher, the registration payload (ADR 0014).
 
 export const COMMS_DISCORD_PACKAGE = '@bonfire/comms-discord' as const;
 
@@ -16,6 +16,7 @@ export type { DiscordNotifierOptions, HttpClient, HttpInit, HttpResponse } from 
 
 export { parseInteraction } from './parse.js';
 export { helpText } from './help.js';
+export type { HelpOptions } from './help.js';
 export type { CommandIntent, CommandTier, ParsedCommand, DiscordInteraction } from './parse.js';
 
 export { CommandHandler } from './command-handler.js';
@@ -23,3 +24,10 @@ export type { CommandHandlerPorts, CommandHandlerConfig } from './command-handle
 
 export { ALL_COMMANDS, GAMER_COMMAND, ADMIN_COMMAND, ADMIN_PERMISSION } from './commands.js';
 export type { SlashCommand, SlashSubcommand } from './commands.js';
+
+export { publicKeyFromHex, verifyInteraction } from './verify.js';
+export type { SignedRequest } from './verify.js';
+export { announceWhenReady } from './announce-ready.js';
+export type { ReadinessOptions, Sleep } from './announce-ready.js';
+export { toRegistrationPayload } from './registration.js';
+export type { CommandRegistration } from './registration.js';

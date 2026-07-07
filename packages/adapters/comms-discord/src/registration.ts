@@ -2,7 +2,7 @@
 // guild-scoped command registration. Kept separate from the I/O script (register-commands.ts) so
 // the shape is unit-testable.
 
-import type { SlashCommand } from '@bonfire/comms-discord';
+import type { SlashCommand } from './commands.js';
 
 // Discord's ApplicationCommandOptionType.Subcommand.
 const SUBCOMMAND = 1;

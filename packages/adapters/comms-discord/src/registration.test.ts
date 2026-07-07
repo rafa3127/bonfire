@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ADMIN_COMMAND, ADMIN_PERMISSION, ALL_COMMANDS, GAMER_COMMAND } from '@bonfire/comms-discord';
+import { ADMIN_COMMAND, ADMIN_PERMISSION, ALL_COMMANDS, GAMER_COMMAND } from './commands.js';
 import { toRegistrationPayload } from './registration.js';
 
 describe('toRegistrationPayload', () => {

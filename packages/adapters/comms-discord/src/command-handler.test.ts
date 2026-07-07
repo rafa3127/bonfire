@@ -84,7 +84,7 @@ class FakeHeartbeat implements HeartbeatReader {
 
 function setup(
   compute: StubCompute,
-  extras: { archive?: FakeArchive; game?: FakeGameServer; heartbeat?: HeartbeatReader } = {},
+  extras: { archive?: FakeArchive; game?: FakeGameServer; heartbeat?: HeartbeatReader; hibernateMode?: 'graceful' | 'cold' } = {},
 ) {
   const replies: string[] = [];
   const archive = extras.archive ?? new FakeArchive();
@@ -100,7 +100,12 @@ function setup(
       return Promise.resolve();
     },
   };
-  const handler = new CommandHandler(ports, { spec: SPEC, archiveId: 'palworld', graceSeconds: 30 });
+  const handler = new CommandHandler(ports, {
+    spec: SPEC,
+    archiveId: 'palworld',
+    graceSeconds: 30,
+    ...(extras.hibernateMode !== undefined ? { hibernateMode: extras.hibernateMode } : {}),
+  });
   return { handler, replies, archive, game };
 }
 
@@ -318,6 +323,42 @@ describe('CommandHandler — admin lifecycle', () => {
     await handler.handle(admin('Hibernate'), { authorized: true });
     expect(game.calls.saveAndShutdown).toHaveLength(0);
     expect(replies[0]).toMatch(/must be lit/);
+  });
+
+  it('cold hibernate archives WITHOUT a game save and reports it honestly (ADR 0014 D4)', async () => {
+    const compute = new StubCompute(RUNNING);
+    const { handler, replies, archive, game } = setup(compute, { hibernateMode: 'cold' });
+    await handler.handle(admin('Hibernate'), { authorized: true });
+    expect(game.calls.saveAndShutdown).toHaveLength(0); // no external graceful save exists in the cloud
+    expect(compute.powerOffCalls).toEqual([false]); // coldStore's defensive, idempotent power-off
+    expect(archive.calls.save).toContain('palworld');
+    expect(compute.destroys).toBe(1);
+    expect(replies[0]).toMatch(/cold: powered off trusting the autosave/);
+  });
+
+  it('cold hibernate also takes an already-rested (Stopped) server', async () => {
+    const compute = new StubCompute({ tag: 'Stopped' });
+    const { handler, replies, archive } = setup(compute, { hibernateMode: 'cold' });
+    await handler.handle(admin('Hibernate'), { authorized: true });
+    expect(archive.calls.save).toContain('palworld');
+    expect(compute.destroys).toBe(1);
+    expect(replies[0]).toMatch(/Hibernated to `palworld`/);
+  });
+
+  it('cold hibernate on an absent server is a friendly no-op', async () => {
+    const compute = new StubCompute({ tag: 'Absent' });
+    const { handler, replies, archive } = setup(compute, { hibernateMode: 'cold' });
+    await handler.handle(admin('Hibernate'), { authorized: true });
+    expect(archive.calls.save).toHaveLength(0);
+    expect(compute.destroys).toBe(0);
+    expect(replies[0]).toMatch(/Already dark/);
+  });
+
+  it('cold mode surfaces the cold wording in the admin help', async () => {
+    const { handler, replies } = setup(new StubCompute(RUNNING), { hibernateMode: 'cold' });
+    await handler.handle(admin('Help'), { authorized: true });
+    expect(replies[0]).toBe(helpText('admin', { coldHibernate: true }));
+    expect(replies[0]).toMatch(/trusting the game autosave/);
   });
 
   it('destroy deletes the compute', async () => {

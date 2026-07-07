@@ -3,9 +3,9 @@
 // Guild-scoped registration propagates instantly (global takes up to an hour), which is what a
 // local dev loop wants. Idempotent: PUT replaces the guild's full command set.
 
-import { ALL_COMMANDS } from '@bonfire/comms-discord';
+
 import { loadConfig } from './config.js';
-import { toRegistrationPayload } from './registration.js';
+import { ALL_COMMANDS, toRegistrationPayload } from '@bonfire/comms-discord';
 
 const config = loadConfig(process.env);
 const url = `https://discord.com/api/v10/applications/${config.discord.appId}/guilds/${config.discord.guildId}/commands`;

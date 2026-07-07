@@ -4,7 +4,7 @@
 // Ports are injected so it is unit-testable with fakes; it depends only on core use-cases + port
 // types, so `core` stays untouched (ADR 0012).
 
-import { hibernate, wake } from '@bonfire/core';
+import { coldStore, hibernate, wake } from '@bonfire/core';
 import type {
   ArchivePort,
   ComputeHandle,
@@ -29,6 +29,11 @@ export interface CommandHandlerConfig {
   readonly spec: ComputeSpec;
   readonly archiveId: string;
   readonly graceSeconds: number;
+  // How `/bonfire-admin hibernate` archives (ADR 0014 D4). 'graceful' (default) asks the game to
+  // save-and-shutdown first — only possible where its REST is reachable (the local slice). 'cold'
+  // composes core `coldStore` and trusts the autosave — the only honest option for a cloud host: the
+  // REST is firewalled to loopback (ADR 0011) and the in-VM agent takes no commands (ADR 0012 D1).
+  readonly hibernateMode?: 'graceful' | 'cold';
 }
 
 export class CommandHandler {
@@ -64,7 +69,7 @@ export class CommandHandler {
       case 'Who':
         return this.who();
       case 'Help':
-        return this.ports.reply(helpText(tier));
+        return this.ports.reply(helpText(tier, { coldHibernate: this.hibernateMode === 'cold' }));
       case 'Kindle':
         return this.kindle();
       case 'Wake':
@@ -156,7 +161,12 @@ export class CommandHandler {
     return this.ports.reply('💤 Forced the bonfire to rest (powered off; relied on autosave).');
   }
 
+  private get hibernateMode(): 'graceful' | 'cold' {
+    return this.config.hibernateMode ?? 'graceful';
+  }
+
   private async hibernateNow(): Promise<void> {
+    if (this.hibernateMode === 'cold') return this.coldHibernate();
     const state = await this.ports.compute.getState(this.currentHandle);
     if (state.tag !== 'Running' || state.address === undefined) {
       return this.ports.reply('⚠️ The bonfire must be lit (with an address) to hibernate it gracefully.');
@@ -167,6 +177,24 @@ export class CommandHandler {
       { archiveId: this.config.archiveId, graceSeconds: this.config.graceSeconds },
     );
     return this.ports.reply(`🌌 Hibernated to \`${this.config.archiveId}\`; VM + disk destroyed.`);
+  }
+
+  // ADR 0014 D4: no external control plane can request a graceful save (REST is firewalled, the
+  // agent takes no commands), so the cloud host archives cold — coldStore powers off idempotently,
+  // exports, archives and destroys, trusting the game's autosave. The reply says so honestly.
+  private async coldHibernate(): Promise<void> {
+    const state = await this.ports.compute.getState(this.currentHandle);
+    if (state.tag === 'Absent') {
+      return this.ports.reply('🌑 Already dark — nothing to hibernate.');
+    }
+    await coldStore(
+      { compute: this.ports.compute, archive: this.ports.archive },
+      { spec: this.config.spec, handle: this.currentHandle },
+      { archiveId: this.config.archiveId },
+    );
+    return this.ports.reply(
+      `🌌 Hibernated to \`${this.config.archiveId}\` (cold: powered off trusting the autosave); VM + disk destroyed.`,
+    );
   }
 
   private async destroy(): Promise<void> {

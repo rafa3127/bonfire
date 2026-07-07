@@ -8,10 +8,9 @@
 
 import { Client, Events, GatewayIntentBits, MessageFlags, PermissionFlagsBits } from 'discord.js';
 import { pino } from 'pino';
-import { CommandHandler, DiscordNotifier, parseInteraction } from '@bonfire/comms-discord';
+import { CommandHandler, DiscordNotifier, announceWhenReady, parseInteraction } from '@bonfire/comms-discord';
 import { DockerCompute } from '@bonfire/compute-docker';
 import { LocalArchive } from '@bonfire/archive-local';
-import { announceWhenReady } from './announce-ready.js';
 import { loadConfig } from './config.js';
 import { gameAt } from './game-wiring.js';
 import { LocalProbeHeartbeat } from './heartbeat-local.js';
