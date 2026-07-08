@@ -11,15 +11,11 @@
 resource "google_service_account" "watchdog" {
   account_id   = var.watchdog_service_account_id
   display_name = "Bonfire watchdog (Cloud Run runtime: the sweep actor)"
-
-  depends_on = [google_project_service.enabled]
 }
 
 resource "google_service_account" "watchdog_invoker" {
   account_id   = "${var.watchdog_service_account_id}-invoker"
   display_name = "Bonfire watchdog invoker (Cloud Scheduler OIDC identity)"
-
-  depends_on = [google_project_service.enabled]
 }
 
 # The sweep's compute powers. instanceAdmin.v1 is broad with eyes open: the hibernate path needs
@@ -35,22 +31,22 @@ resource "google_project_iam_member" "watchdog_compute" {
 }
 
 # Hibernate writes world archives; re-archiving a server OVERWRITES its object, which needs
-# create + delete — hence objectUser, mirroring the heartbeat-writer rationale in iam.tf.
+# create + delete — hence objectUser, mirroring the heartbeat-writer rationale in the platform's iam.tf.
 resource "google_storage_bucket_iam_member" "watchdog_archive_writer" {
-  bucket = google_storage_bucket.saves.name
+  bucket = var.save_bucket_name
   role   = "roles/storage.objectUser"
   member = "serviceAccount:${google_service_account.watchdog.email}"
 }
 
 # The leak signal is read-only: the watchdog never publishes a heartbeat.
 resource "google_storage_bucket_iam_member" "watchdog_heartbeat_reader" {
-  bucket = google_storage_bucket.heartbeats.name
+  bucket = var.heartbeat_bucket_name
   role   = "roles/storage.objectViewer"
   member = "serviceAccount:${google_service_account.watchdog.email}"
 }
 
 resource "google_cloud_run_v2_service" "watchdog" {
-  name     = "bonfire-watchdog"
+  name     = var.service_name
   location = var.region
 
   # Disposable: recreating the service costs nothing (worlds live in GCS, config lives here).
@@ -87,11 +83,11 @@ resource "google_cloud_run_v2_service" "watchdog" {
       }
       env {
         name  = "GCS_BUCKET"
-        value = google_storage_bucket.saves.name
+        value = var.save_bucket_name
       }
       env {
         name  = "HEARTBEAT_BUCKET"
-        value = google_storage_bucket.heartbeats.name
+        value = var.heartbeat_bucket_name
       }
       env {
         name  = "NETWORK_TAG"
@@ -120,8 +116,6 @@ resource "google_cloud_run_v2_service" "watchdog" {
   lifecycle {
     ignore_changes = [scaling]
   }
-
-  depends_on = [google_project_service.enabled]
 }
 
 resource "google_cloud_run_v2_service_iam_member" "watchdog_invoker" {
@@ -132,7 +126,7 @@ resource "google_cloud_run_v2_service_iam_member" "watchdog_invoker" {
 }
 
 resource "google_cloud_scheduler_job" "watchdog_sweep" {
-  name      = "bonfire-watchdog-sweep"
+  name      = var.scheduler_job_name
   region    = var.region
   schedule  = var.sweep_schedule
   time_zone = "Etc/UTC"
@@ -155,6 +149,4 @@ resource "google_cloud_scheduler_job" "watchdog_sweep" {
       audience              = google_cloud_run_v2_service.watchdog.uri
     }
   }
-
-  depends_on = [google_project_service.enabled]
 }

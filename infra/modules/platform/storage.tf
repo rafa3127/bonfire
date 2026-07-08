@@ -2,8 +2,9 @@
 # exists whether or not any server is lit, so it is Terraform's, not the adapter's (ownership boundary,
 # ADR 0013 D2).
 #
-# This bucket already exists (created by hand in Milestone 3); adopt it with `terraform import`, never
-# recreate — see README. force_destroy stays false so a stray `destroy` can never wipe saved worlds.
+# In the original deployment this bucket predates Terraform (created by hand in Milestone 3) and was
+# adopted with `terraform import`; a fresh deployment simply creates it. force_destroy stays false so a
+# stray `destroy` can never wipe saved worlds.
 
 resource "google_storage_bucket" "saves" {
   name     = var.save_bucket_name

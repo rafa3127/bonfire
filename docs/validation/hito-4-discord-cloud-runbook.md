@@ -6,7 +6,8 @@ Placeholders: `REGION`, `REPO` (the `image_repository` output).
 
 ## 0. Prerequisites
 
-- `infra/gcp` applied through increment 3 (`discord.tf`) — needs `discord_image`,
+- The Terraform footprint applied through increment 3 (the Discord front door; originally
+  `infra/gcp`, since migrated to `infra/deployments/big-school` per ADR 0015) — needs `discord_image`,
   `discord_public_key`, `discord_app_id`, `admin_password` (and ideally `agent_image` +
   `discord_channel_webhook_url`) in `terraform.tfvars`.
 - The Discord application from the local proof (bot, guild, channel webhook).

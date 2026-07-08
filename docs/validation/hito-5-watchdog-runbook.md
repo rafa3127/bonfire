@@ -4,21 +4,27 @@
 a real GCP project and is billable; batch it with (and after) the Milestone 3 runbook, since the sweep
 scenarios need a real game VM to act on.
 
-Since `infra/gcp/` exists, provisioning is `terraform apply`, not hand-run `gcloud` — the Milestone 3
-runbook's steps 2 (SA/IAM) and 3 (firewall) are superseded by it (the per-instance role *binding* stays
-manual/provision-time, per `iam.tf`). Placeholders: `PROJECT`, `REGION` (e.g. `us-east1`), `ZONE`
-(e.g. `us-central1-a`), `REPO` (the `image_repository` output).
+Since the Terraform footprint exists, provisioning is `terraform apply`, not hand-run `gcloud` — the
+Milestone 3 runbook's steps 2 (SA/IAM) and 3 (firewall) are superseded by it (the per-instance role
+*binding* is applied by `GceCompute.provision`). Placeholders: `PROJECT`, `REGION` (e.g. `us-east1`),
+`ZONE` (e.g. `us-central1-a`), `REPO` (the `image_repository` output).
+
+> **Layout note (2026-07-08, ADR 0015):** this run was executed against the original single root
+> `infra/gcp/`, since migrated to `infra/deployments/big-school` (modules + per-deployment state, same
+> backend). The commands below keep their historical paths; for a fresh run substitute
+> `infra/deployments/big-school` and the module addresses (e.g.
+> `-target=module.platform.google_artifact_registry_repository.images`).
 
 ## 0. Prerequisites
 
 - `gcloud` + ADC authenticated; Docker running locally; Terraform ≥ 1.6.
-- The state backend bucket exists (see `infra/gcp/README.md` bootstrap).
-- `infra/gcp/terraform.tfvars` filled in (project, buckets, `watchdog_image`).
+- The state backend bucket exists (see `infra/README.md` bootstrap).
+- The deployment's `terraform.tfvars` filled in (project, buckets, `watchdog_image`).
 
 ## 1. Adopt + apply the platform (increments 1+2)
 
 ```bash
-cd infra/gcp
+cd infra/gcp   # today: infra/deployments/big-school (see layout note)
 terraform init
 terraform import google_storage_bucket.saves SAVE_BUCKET_NAME   # never recreate the worlds
 terraform apply -target=google_artifact_registry_repository.images   # repo first: the image push needs it

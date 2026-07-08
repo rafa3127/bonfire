@@ -7,11 +7,14 @@
 # and join negotiation on it, and with only the game port open the console join flow died silently —
 # dropped at the fabric, invisible even to tcpdump on the VM.
 #
+# NOTE this is one of TWO firewalls (ADR 0011 amendment): COS's own host iptables is the other, opened
+# per-boot by the startup script from the spec's UDP ports. This rule covers the GCP fabric layer only.
+#
 # The rule targets the `bonfire-game` network tag, which `GceCompute` stamps on every VM it provisions
 # (DEFAULT_NETWORK_TAG) — so the rule applies to game servers and nothing else.
 
 resource "google_compute_firewall" "game_udp" {
-  name      = "bonfire-game-udp"
+  name      = var.firewall_rule_name
   network   = var.network
   direction = "INGRESS"
 

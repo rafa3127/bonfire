@@ -57,4 +57,5 @@ SA needs, beyond compute + archive-bucket access, permission to push the generat
 
 - `gcloud compute ssh` from inside Cloud Run (metadata-based auth + key propagation) is the empirical
   risk of this service — validate the full hibernate path live before trusting the Scheduler with it.
-- The Scheduler + Cloud Run + IAM resources land in Terraform (`infra/gcp/`) as their own increment.
+- The Scheduler + Cloud Run + IAM resources live in Terraform (`infra/modules/watchdog`, composed per
+  deployment under `infra/deployments/` — ADR 0015).

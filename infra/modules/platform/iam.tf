@@ -4,12 +4,8 @@
 #
 # The service account and the custom *role definition* are static platform → Terraform owns them. The
 # *binding* of that role to the SA is deliberately NOT here: ADR 0011 D2 scopes it to the instance
-# resource, but instances are ephemeral and adapter-owned (ownership boundary, ADR 0013 D2). So the
-# binding belongs to provision time, per server — today it is the runbook's manual
-# `gcloud compute instances add-iam-policy-binding` step; the clean home is `GceCompute.provision`
-# applying it on the instance it just created (a tracked follow-up). Binding the role project-wide here
-# would make it reproducible but widen scope past the instance-resource scoping ADR 0011 D2 chose, so we
-# keep it per-instance instead.
+# resource, but instances are ephemeral and adapter-owned (ownership boundary, ADR 0013 D2) —
+# `GceCompute.provision` applies it on the instance it just created.
 
 resource "google_service_account" "vm" {
   account_id   = var.vm_service_account_id
@@ -19,7 +15,7 @@ resource "google_service_account" "vm" {
 }
 
 resource "google_project_iam_custom_role" "vm_self_stop" {
-  role_id     = "bonfireVmSelfStop"
+  role_id     = var.vm_self_stop_role_id
   title       = "Bonfire VM self-stop"
   description = "Least-privilege role for a game VM's own service account: stop + get on itself only."
 

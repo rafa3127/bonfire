@@ -1,0 +1,24 @@
+# big-school — real values live in a gitignored terraform.tfvars (this example is committed).
+
+project_id            = "bonfire-servers"
+save_bucket_name      = "bonfire-servers-save-bucket"
+heartbeat_bucket_name = "bonfire-servers-heartbeats"
+
+# Images — the `image_repository` output resolves to this prefix once the repo is applied.
+watchdog_image = "us-east1-docker.pkg.dev/bonfire-servers/bonfire/watchdog:TAG"
+discord_image  = "us-east1-docker.pkg.dev/bonfire-servers/bonfire/discord:TAG"
+agent_image    = "us-east1-docker.pkg.dev/bonfire-servers/bonfire/agent:TAG"
+
+# Discord application (Developer Portal).
+discord_app_id              = "APP_ID"
+discord_public_key          = "ED25519_PUBLIC_KEY_HEX"
+discord_channel_webhook_url = "https://discordapp.com/api/webhooks/…"
+discord_channel_id          = "CHANNEL_ID"
+
+admin_password = "CHANGE_ME"
+
+# Join password for the public community listing (COMMUNITY=true is the only path for Xbox/Game-Pass
+# clients). Without it, anyone browsing the community list can join.
+server_password = "CHANGE_ME"
+
+server_name = "Bonfire Palworld"

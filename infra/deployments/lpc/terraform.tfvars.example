@@ -1,0 +1,34 @@
+# lpc — real values live in a gitignored terraform.tfvars (this example is committed).
+#
+# RECOMMENDED SHAPE: its own GCP project (separate billing, zero name collisions — every module
+# default just works). Create the project + link billing + create the state bucket first; see
+# infra/README.md for the full new-deployment bootstrap.
+#
+# If you EVER point this at the same project as another deployment instead, you must also override
+# the colliding names: vm/watchdog/discord service-account ids, service names, the firewall rule
+# name, the role id (no dashes!), image_repository_id, game_network_tag (the watchdog sweeps by tag)
+# AND instance_name. Own-project is simpler; that is why it is the recommendation.
+
+project_id            = "bonfire-lpc" # the group's own project
+save_bucket_name      = "bonfire-lpc-save-bucket"
+heartbeat_bucket_name = "bonfire-lpc-heartbeats"
+
+# Images — pushed to THIS deployment's registry (the `image_repository` output gives the prefix).
+# Tags are pinned per deployment: lpc upgrades when lpc decides (ADR 0015 D5).
+watchdog_image = "us-east1-docker.pkg.dev/bonfire-lpc/bonfire/watchdog:TAG"
+discord_image  = "us-east1-docker.pkg.dev/bonfire-lpc/bonfire/discord:TAG"
+agent_image    = "us-east1-docker.pkg.dev/bonfire-lpc/bonfire/agent:TAG"
+
+# The group's OWN Discord application (one application = one Interactions Endpoint URL): create it in
+# the Developer Portal, install it in the group's guild, register the commands there.
+discord_app_id              = "APP_ID"
+discord_public_key          = "ED25519_PUBLIC_KEY_HEX"
+discord_channel_webhook_url = "https://discordapp.com/api/webhooks/…"
+discord_channel_id          = "CHANNEL_ID"
+
+admin_password = "CHANGE_ME"
+
+# The community listing is public — set a join password before inviting the group.
+server_password = "CHANGE_ME"
+
+server_name = "LPC Palworld"
