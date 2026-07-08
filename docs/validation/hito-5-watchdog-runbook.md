@@ -108,6 +108,17 @@ _Record here what the run surfaces, as the Milestone 3 runbook does._
   `run.app` hosts and answers its own HTML 404 before the request reaches the container (any method;
   `/health` and every other path route normally). Both services renamed their probe to `/health`.
 
+- **2026-07-08 — a warm boot revives the game with the PREVIOUS boot's PUBLIC_IP.** Re-kindling a
+  rested VM (`instances.start`) re-runs the startup script over a boot disk that still holds the old
+  containers: docker's restart policy revives the game with the env baked at container creation — the
+  previous ephemeral IP — and the `docker run` name conflict then kills the whole script under
+  `set -e` (exit 125, observed on serial console), so the EOS patch and the agent run never execute
+  on warm boots. Net effect: the EOS lobby hands out a dead address (console joins time out) while
+  the Discord announce — which reads the live VM — shows the correct one. Fixed in the script:
+  `docker rm -f` both containers before their `docker run` (env is fixed at creation; only a
+  re-create carries the fresh IP). A VM provisioned before the fix keeps the broken script in its
+  metadata until its next hibernate → wake.
+
 - **2026-07-08 — risk #1 bit exactly as predicted, and it was quoting:** the first live auto-hibernate
   fired on time (trigger/grace/classification perfect) and died at `gcloud compute ssh` — Node's
   `shell:true` with an args ARRAY concatenates unescaped, so the reader command's `;`/`do` spilled

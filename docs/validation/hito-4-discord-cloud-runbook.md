@@ -123,3 +123,17 @@ _Record here what the run surfaces._
   even to tcpdump on the VM (the EOS relay's probes to 8211 DID arrive and went unanswered, which
   pointed the wrong way). Working community-server setups forward both. The firewall rule now opens
   `udp:8211` + `udp:27015`; REST/RCON stay closed (ADR 0011 posture intact).
+
+- **2026-07-08 — the `-EpicApp=PalServer` experiment is disproven and removed.** Upstream evidence:
+  the image maintainer's PR (thijsvanloef/palworld-server-docker#460, "update 'EpicApp=Palserver'
+  to '-publiclobby' per 1.5.0 changes") shows the flag is merely the pre-1.5.0 spelling of
+  `-publiclobby`, which we already pass via `COMMUNITY=true`; the current official launch-arguments
+  doc no longer lists it. Live inspection of a running VM found the actual deviation instead: a
+  warm-booted container is REUSED, so it announces the previous boot's ephemeral IP to the EOS lobby
+  (`PublicIP="35.224.193.151"` in the generated ini while the VM lived at `34.69.136.72`) — exactly
+  the listed-but-join-times-out symptom, and equally so when joining by server-name search (the name
+  only keys the registry lookup; the join still targets the registered dead address). The re-create
+  fix (`docker rm -f` before `docker run`, both containers) is in the startup script per the
+  Milestone 5 runbook entry of the same date; the decisive Game-Pass join test against a fresh
+  kindle is still pending. Same inspection also flagged the VM boot disk full (`no space left on
+  device` pulling an image) — watch it.

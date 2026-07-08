@@ -62,21 +62,18 @@ export function buildStartupScript(spec: ComputeSpec, opts: StartupScriptOptions
     // printf with a LEADING newline: the decoded env-file has no trailing one, and a bare `echo >>`
     // glued PUBLIC_IP onto its last line, silently corrupting both vars (also found live).
     `printf '\\nPUBLIC_IP=%s\\n' "$(curl -s -H 'Metadata-Flavor: Google' http://metadata.google.internal/computeMetadata/v1/instance/network-interfaces/0/access-configs/0/external-ip)" >> ${ENV_FILE}`,
+    // A warm boot (stop -> start of a rested VM — the normal re-kindle path) still has the previous
+    // boot's containers on the boot disk: docker's restart policy revives the game with its ORIGINAL
+    // env — the PREVIOUS ephemeral PUBLIC_IP — and the name conflict then kills this whole script
+    // under `set -e` (found live: exit 125; the EOS patch and the agent run never execute). Container
+    // env is fixed at creation, so re-create rather than reuse: it is the only way the fresh address
+    // reaches the game. `|| true`: the first boot has nothing to remove.
+    `docker rm -f ${spec.name} 2>/dev/null || true`,
     `docker run -d --name ${spec.name} --restart=always --network host --env-file ${ENV_FILE} -v "$MNT":${mountPath} ${spec.image}`,
   ];
-  // EXPERIMENT (crossplay, live finding): the EOS relay's join probes go unanswered — the server has
-  // no EOS session. Community guides say a SteamCMD-installed server needs the EOS auth launch arg
-  // (-EpicApp=PalServer) for console/Game-Pass clients. Patching the game's own launcher does NOT
-  // stick — SteamCMD re-validates on every container start and reverts it (found live) — so the flag
-  // goes into the image's start.sh (container filesystem, SteamCMD never touches it), which appends
-  // its STARTCOMMAND args straight to the launcher. The early restart lands before the game installs,
-  // so no duplicate community listing. Remove this block if the experiment disproves it.
-  lines.push(
-    `( until [ "$(docker inspect -f '{{.State.Running}}' ${spec.name} 2>/dev/null)" = "true" ]; do sleep 5; done; ` +
-      `if ! docker exec ${spec.name} grep -q EpicApp /home/steam/server/start.sh; then ` +
-      `docker exec ${spec.name} sed -i 's|STARTCOMMAND=("./PalServer.sh")|STARTCOMMAND=("./PalServer.sh" "-EpicApp=PalServer")|' /home/steam/server/start.sh; ` +
-      `docker restart ${spec.name}; fi ) &`,
-  );
+  // No extra EOS launch arg: the crossplay experiment that patched -EpicApp=PalServer into the
+  // image's start.sh was disproven — upstream replaced that flag with -publiclobby in server 1.5.0
+  // (thijsvanloef/palworld-server-docker#460), which the image already passes via COMMUNITY=true.
 
   // The agent needs host networking too: it reaches the game's REST API on 127.0.0.1 and the metadata
   // server (self-identify + ADC). --restart=on-failure: a crash retries, a clean exit does not loop.
@@ -93,6 +90,9 @@ export function buildStartupScript(spec: ComputeSpec, opts: StartupScriptOptions
       lines.push(`docker-credential-gcr configure-docker --registries=${registry}`);
     }
     lines.push(`echo '${b64(opts.agentEnv ?? {})}' | base64 -d > ${AGENT_ENV_FILE}`);
+    // Same warm-boot re-create as the game container (and --restart=on-failure does not even
+    // guarantee docker revives the old agent on boot — a clean-exited one stays down).
+    lines.push(`docker rm -f ${spec.name}-agent 2>/dev/null || true`);
     lines.push(
       `docker run -d --name ${spec.name}-agent --restart=on-failure --network host --env-file ${AGENT_ENV_FILE} ${opts.agentImage}`,
     );

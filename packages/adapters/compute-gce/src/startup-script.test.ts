@@ -48,15 +48,23 @@ describe('buildStartupScript (GCE)', () => {
     expect(script).toContain("printf '\\nPUBLIC_IP=%s\\n'");
   });
 
-  it('patches the EOS auth flag into the IMAGE start.sh, not the launcher (crossplay experiment)', () => {
-    const script = buildStartupScript(spec());
-    // The launcher lives on the data disk and SteamCMD reverts it on every boot (found live); the
-    // image's start.sh is container-fs and sticks.
-    expect(script).toContain(
-      `sed -i 's|STARTCOMMAND=("./PalServer.sh")|STARTCOMMAND=("./PalServer.sh" "-EpicApp=PalServer")|' /home/steam/server/start.sh`,
-    );
-    expect(script).toContain('grep -q EpicApp /home/steam/server/start.sh'); // idempotent across reboots
-    expect(script).toContain('docker restart srv');
+  it('re-creates (never reuses) both containers on every boot, tolerating their absence', () => {
+    // A warm boot still has the previous boot's containers: docker revives the game with the OLD
+    // ephemeral PUBLIC_IP baked into its env, and the name conflict kills the script under `set -e`
+    // (found live: exit 125). Env is fixed at container creation — only a fresh run carries the new IP.
+    const script = buildStartupScript(spec(), { agentImage: 'agent:1' });
+    const gameRmAt = script.indexOf('docker rm -f srv 2>/dev/null || true');
+    const gameRunAt = script.indexOf('docker run -d --name srv --restart=always');
+    const agentRmAt = script.indexOf('docker rm -f srv-agent 2>/dev/null || true');
+    const agentRunAt = script.indexOf('docker run -d --name srv-agent');
+    expect(gameRmAt).toBeGreaterThan(-1);
+    expect(gameRunAt).toBeGreaterThan(gameRmAt);
+    expect(agentRmAt).toBeGreaterThan(gameRunAt); // the game's rm must not touch the agent, nor vice versa
+    expect(agentRunAt).toBeGreaterThan(agentRmAt);
+  });
+
+  it('passes no EOS launch-arg patch (the -EpicApp experiment was disproven: superseded by -publiclobby)', () => {
+    expect(buildStartupScript(spec(), { agentImage: 'agent:1' })).not.toContain('EpicApp');
   });
 
   it('defaults the mount to /data, or honours the spec volume mountPath', () => {
