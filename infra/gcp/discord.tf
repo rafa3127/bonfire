@@ -93,6 +93,13 @@ resource "google_cloud_run_v2_service" "discord" {
         name  = "ADMIN_PASSWORD"
         value = var.admin_password
       }
+      dynamic "env" {
+        for_each = var.server_password == null ? [] : [var.server_password]
+        content {
+          name  = "SERVER_PASSWORD"
+          value = env.value
+        }
+      }
       env {
         name  = "GCP_PROJECT"
         value = var.project_id

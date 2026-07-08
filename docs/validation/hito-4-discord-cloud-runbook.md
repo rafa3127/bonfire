@@ -84,3 +84,12 @@ _Record here what the run surfaces._
   probe (local = REST, cloud = the agent-published heartbeat, ADR 0012 D5.1 — the signal that exists
   precisely because REST is walled), `CommandHandler.handle` reports whether a boot actually started,
   and the cloud host runs at most one watcher at a time.
+
+- **2026-07-08 — Xbox/Game-Pass clients could not join by IP: the server never registered with the
+  EOS lobby.** Direct UDP joins are LAN-only for the Microsoft Store client (the local proof worked;
+  against the cloud IP it timed out with ZERO UDP arriving — confirmed by tcpdump on the VM while
+  probe packets from the same machine DID arrive). The image's crossplay platforms are on by default,
+  but `-publiclobby` is gated on `COMMUNITY=true`, which the spec pinned to false since Milestone 1.
+  Cloud composition roots now default `COMMUNITY=true` + `SERVER_PASSWORD` (the community listing is
+  public); Store clients join via the in-game community browser (search the server name), and the
+  password gates entry.

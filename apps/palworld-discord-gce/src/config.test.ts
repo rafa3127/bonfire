@@ -36,6 +36,15 @@ describe('loadConfig (discord-gce)', () => {
     expect(config.port).toBe(8080);
   });
 
+  it('registers with the EOS lobby by default and wires the server password (Xbox/Game-Pass path)', () => {
+    const config = loadConfig({ ...required, SERVER_PASSWORD: 'shhh' });
+    expect(config.spec.env['COMMUNITY']).toBe('true'); // -publiclobby: the only route for Store clients
+    expect(config.spec.env['SERVER_PASSWORD']).toBe('shhh');
+    const noPassword = loadConfig(required);
+    expect(noPassword.spec.env['SERVER_PASSWORD']).toBeUndefined();
+    expect(loadConfig({ ...required, COMMUNITY: 'false' }).spec.env['COMMUNITY']).toBe('false');
+  });
+
   it('ALWAYS wires the heartbeat into the agent sidecar env (this host cannot serve /status without it)', () => {
     const config = loadConfig(required);
     expect(config.compute.agentEnv).toMatchObject({

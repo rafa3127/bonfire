@@ -144,3 +144,10 @@ variable "agent_image" {
   type        = string
   default     = null
 }
+
+variable "server_password" {
+  description = "Palworld server join password. COMMUNITY=true lists the server in the public in-game browser (the only join path for Xbox/Game-Pass clients, ADR 0014-era live finding) — without a password, anyone browsing can join."
+  type        = string
+  default     = null
+  sensitive   = true
+}

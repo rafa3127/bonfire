@@ -35,6 +35,12 @@ const EnvSchema = z.object({
 
   // Palworld container (identical to palworld-gce).
   SERVER_NAME: z.string().default('Bonfire Palworld'),
+  // COMMUNITY=true adds -publiclobby: the server registers with the EOS lobby, which is the ONLY path
+  // Xbox/Game-Pass clients have to an internet server (found live: direct IP is LAN-only for them —
+  // the cloud server timed out with zero UDP arriving). The public listing is why SERVER_PASSWORD
+  // matters: without one, anyone browsing the community list can join.
+  COMMUNITY: z.enum(['true', 'false']).default('true'),
+  SERVER_PASSWORD: z.string().optional(),
   IMAGE: z.string().default('thijsvanloef/palworld-server-docker:latest'),
   INSTANCE_NAME: z.string().default('palworld'), // GCE VM name + the archive id + the heartbeat key
   PLAYERS: z.coerce.number().int().positive().default(16),
@@ -93,7 +99,8 @@ export function loadConfig(env: Record<string, string | undefined>): AppConfig {
       ADMIN_PASSWORD: e.ADMIN_PASSWORD,
       SERVER_NAME: e.SERVER_NAME,
       PLAYERS: String(e.PLAYERS),
-      COMMUNITY: 'false',
+      COMMUNITY: e.COMMUNITY,
+      ...(e.SERVER_PASSWORD !== undefined ? { SERVER_PASSWORD: e.SERVER_PASSWORD } : {}),
       RCON_ENABLED: 'true',
       RCON_PORT: String(e.RCON_PORT),
       REST_API_ENABLED: 'true',

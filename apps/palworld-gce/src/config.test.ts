@@ -22,7 +22,9 @@ describe('loadConfig (gce)', () => {
     // The game (UDP) port leads so it becomes the address GceCompute surfaces.
     expect(config.spec.ports[0]).toEqual({ port: 8211, protocol: 'udp' });
     expect(config.spec.volumes).toEqual([{ name: 'data', mountPath: '/palworld' }]);
-    expect(config.spec.env).toMatchObject({ ADMIN_PASSWORD: 'secret', REST_API_ENABLED: 'true' });
+    expect(config.spec.env).toMatchObject({ ADMIN_PASSWORD: 'secret', REST_API_ENABLED: 'true', COMMUNITY: 'true' });
+    expect(config.spec.env['SERVER_PASSWORD']).toBeUndefined();
+    expect(loadConfig({ ...required, SERVER_PASSWORD: 'shhh' }).spec.env['SERVER_PASSWORD']).toBe('shhh');
     expect(config.game).toEqual({ restPort: 8212, adminPassword: 'secret' });
     expect(config.session.defaultGraceSeconds).toBe(30);
   });
