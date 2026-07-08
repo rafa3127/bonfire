@@ -64,6 +64,18 @@ export function buildStartupScript(spec: ComputeSpec, opts: StartupScriptOptions
     `printf '\\nPUBLIC_IP=%s\\n' "$(curl -s -H 'Metadata-Flavor: Google' http://metadata.google.internal/computeMetadata/v1/instance/network-interfaces/0/access-configs/0/external-ip)" >> ${ENV_FILE}`,
     `docker run -d --name ${spec.name} --restart=always --network host --env-file ${ENV_FILE} -v "$MNT":${mountPath} ${spec.image}`,
   ];
+  // EXPERIMENT (crossplay, live finding): the EOS relay's join probes go unanswered — the server has
+  // no EOS session. Community guides say a SteamCMD-installed server needs the EOS auth launch arg
+  // (-EpicApp=PalServer) for console/Game-Pass clients. The launcher lives ON THE DATA DISK (SteamCMD
+  // writes it on first boot), so it cannot be patched up front: a background loop waits for the game
+  // process, patches the launcher once (idempotent), and restarts the container so it relaunches with
+  // the flag. Remove this block if the experiment disproves it.
+  lines.push(
+    `( until docker exec ${spec.name} pgrep -f PalServer-Linux-Shipping >/dev/null 2>&1; do sleep 20; done; ` +
+      `if ! grep -q EpicApp "$MNT/PalServer.sh" 2>/dev/null; then ` +
+      `sed -i 's|Pal "$@"|Pal -EpicApp=PalServer "$@"|' "$MNT/PalServer.sh" && docker restart ${spec.name}; fi ) &`,
+  );
+
   // The agent needs host networking too: it reaches the game's REST API on 127.0.0.1 and the metadata
   // server (self-identify + ADC). --restart=on-failure: a crash retries, a clean exit does not loop.
   if (opts.agentImage !== undefined) {

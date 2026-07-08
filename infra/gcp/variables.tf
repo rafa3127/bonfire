@@ -157,3 +157,9 @@ variable "query_udp_port" {
   type        = number
   default     = 27015
 }
+
+variable "server_name" {
+  description = "In-game server name — what players search in the community browser. Change it to disambiguate from stale (zombie) listings of previous boots."
+  type        = string
+  default     = "Bonfire Palworld"
+}

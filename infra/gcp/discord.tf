@@ -90,6 +90,10 @@ resource "google_cloud_run_v2_service" "discord" {
         }
       }
       env {
+        name  = "SERVER_NAME"
+        value = var.server_name
+      }
+      env {
         name  = "ADMIN_PASSWORD"
         value = var.admin_password
       }

@@ -48,6 +48,14 @@ describe('buildStartupScript (GCE)', () => {
     expect(script).toContain("printf '\\nPUBLIC_IP=%s\\n'");
   });
 
+  it('patches the launcher with the EOS auth flag once the game is up (crossplay experiment)', () => {
+    const script = buildStartupScript(spec());
+    expect(script).toContain('pgrep -f PalServer-Linux-Shipping');
+    expect(script).toContain(`sed -i 's|Pal "$@"|Pal -EpicApp=PalServer "$@"|' "$MNT/PalServer.sh"`);
+    expect(script).toContain('grep -q EpicApp'); // idempotent: reboots must not restart the game again
+    expect(script).toContain('docker restart srv');
+  });
+
   it('defaults the mount to /data, or honours the spec volume mountPath', () => {
     expect(buildStartupScript(spec())).toContain('"$MNT":/data');
     expect(buildStartupScript(spec({ volumes: [{ name: 'd', mountPath: '/game' }] }))).toContain('"$MNT":/game');
