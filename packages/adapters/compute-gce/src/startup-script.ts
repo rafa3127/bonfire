@@ -71,9 +71,13 @@ export function buildStartupScript(spec: ComputeSpec, opts: StartupScriptOptions
   // process, patches the launcher once (idempotent), and restarts the container so it relaunches with
   // the flag. Remove this block if the experiment disproves it.
   lines.push(
-    `( until docker exec ${spec.name} pgrep -f PalServer-Linux-Shipping >/dev/null 2>&1; do sleep 20; done; ` +
-      `if ! grep -q EpicApp "$MNT/PalServer.sh" 2>/dev/null; then ` +
-      `sed -i 's|Pal "$@"|Pal -EpicApp=PalServer "$@"|' "$MNT/PalServer.sh" && docker restart ${spec.name}; fi ) &`,
+    // Patch as soon as SteamCMD writes the launcher (usually well before first launch, so the game
+    // starts with the flag and no restart — no duplicate community listing). Restart only if the
+    // process beat us to it and is already running unflagged.
+    `( until [ -f "$MNT/PalServer.sh" ]; do sleep 10; done; ` +
+      `if ! grep -q EpicApp "$MNT/PalServer.sh"; then ` +
+      `sed -i 's|Pal "$@"|Pal -EpicApp=PalServer "$@"|' "$MNT/PalServer.sh"; ` +
+      `if docker exec ${spec.name} pgrep -f PalServer-Linux-Shipping >/dev/null 2>&1; then docker restart ${spec.name}; fi; fi ) &`,
   );
 
   // The agent needs host networking too: it reaches the game's REST API on 127.0.0.1 and the metadata
