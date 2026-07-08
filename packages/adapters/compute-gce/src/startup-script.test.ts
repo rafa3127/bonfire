@@ -38,11 +38,14 @@ describe('buildStartupScript (GCE)', () => {
     const script = buildStartupScript(spec());
     const bakedAt = script.indexOf("| base64 -d > /run/bonfire.env");
     const publicIpAt = script.indexOf(
-      'echo "PUBLIC_IP=$(curl -s -H \'Metadata-Flavor: Google\' http://metadata.google.internal/computeMetadata/v1/instance/network-interfaces/0/access-configs/0/external-ip)" >> /run/bonfire.env',
+      "printf '\\nPUBLIC_IP=%s\\n' \"$(curl -s -H 'Metadata-Flavor: Google' http://metadata.google.internal/computeMetadata/v1/instance/network-interfaces/0/access-configs/0/external-ip)\" >> /run/bonfire.env",
     );
     const runAt = script.indexOf('docker run -d --name srv ');
     expect(publicIpAt).toBeGreaterThan(bakedAt); // append, never overwrite the baked env
     expect(runAt).toBeGreaterThan(publicIpAt); // the game must boot with the address already present
+    // The LEADING newline is load-bearing: the decoded env-file has no trailing one, and a bare
+    // echo-append glued PUBLIC_IP onto its last line, corrupting both vars (found live).
+    expect(script).toContain("printf '\\nPUBLIC_IP=%s\\n'");
   });
 
   it('defaults the mount to /data, or honours the spec volume mountPath', () => {

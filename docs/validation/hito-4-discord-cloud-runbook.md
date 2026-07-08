@@ -109,3 +109,11 @@ _Record here what the run surfaces._
   `PUBLIC_IP` from the metadata server at boot (the ephemeral IP cannot be known at provision time),
   and `GceCompute.provision` now binds the self-stop role on every fresh instance
   (`VM_SELF_STOP_ROLE`, wired from Terraform's role id output) — the manual runbook step is gone.
+
+- **2026-07-08 — two one-liners that ate a session:** (a) the PUBLIC_IP append lacked a leading
+  newline — the decoded env-file has no trailing one, so `echo >>` glued `PUBLIC_IP` onto
+  `REST_API_PORT`'s line and the game saw neither (PublicIP stayed empty; listed-but-timeout
+  persisted); now `printf '\nPUBLIC_IP=%s\n'`. (b) The readiness probe trusted any `online:true`
+  heartbeat — including the PREVIOUS server's stale object — so the watcher's already-ready guard
+  silenced every announcement ever; the probe now requires freshness (<90s), matching the honest
+  status' staleness stance.

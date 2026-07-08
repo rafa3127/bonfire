@@ -44,9 +44,16 @@ const BOOT_INTENTS = new Set(['Light', 'Kindle', 'Wake']);
 
 // Readiness = the agent-published heartbeat says online (ADR 0012 D5.1) — the ONLY signal reachable
 // from outside the VM: the game REST is firewalled to loopback, so probing it from here is blind by
-// construction (found live: it "timed out" against a healthy server).
-const gameUp = async (): Promise<boolean> =>
-  (await heartbeat.read(config.spec.name))?.heartbeat.online === true;
+// construction (found live: it "timed out" against a healthy server). FRESH heartbeats only: a stale
+// object from the PREVIOUS server said online:true, satisfied the watcher's first probe, and
+// silenced every readiness announcement (also found live — the publisher writes every ~30s, so
+// anything older than a few misses is a ghost).
+const HEARTBEAT_FRESH_MS = 90_000;
+const gameUp = async (): Promise<boolean> => {
+  const record = await heartbeat.read(config.spec.name);
+  if (record === null || !record.heartbeat.online) return false;
+  return Date.now() - record.publishedAt.getTime() < HEARTBEAT_FRESH_MS;
+};
 
 // One watcher at a time: boot intents can arrive back-to-back (retries, several players), and
 // stacked watchers post duplicate/misleading outcomes (found live).
