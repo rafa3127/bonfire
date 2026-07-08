@@ -23,3 +23,4 @@ When a decision is superseded, add a new ADR and set the old one's `status` to `
 | [0012](0012-communication-control-plane-topology.md) | Communication control-plane topology: two-tier Discord, request/response front door, decoupled outbound (refines 0008, 0010, 0011) | accepted |
 | [0013](0013-reproducible-infra-and-idle-leak-watchdog.md) | Reproducible infrastructure (Terraform) and the idle/leak watchdog (refines 0008, 0010, 0011, 0012) | accepted |
 | [0014](0014-discord-front-door-on-cloud-run.md) | Discord front door's cloud host: Cloud Run + Ed25519 in-app auth + cold hibernate from the cloud (refines 0011, 0012, 0013) | accepted |
+| [0015](0015-deployment-composition-roots.md) | Deployments as Terraform composition roots: reusable modules, one state per deployment (refines 0013) | accepted |
