@@ -48,12 +48,15 @@ describe('buildStartupScript (GCE)', () => {
     expect(script).toContain("printf '\\nPUBLIC_IP=%s\\n'");
   });
 
-  it('patches the launcher with the EOS auth flag as soon as it exists (crossplay experiment)', () => {
+  it('patches the EOS auth flag into the IMAGE start.sh, not the launcher (crossplay experiment)', () => {
     const script = buildStartupScript(spec());
-    expect(script).toContain('until [ -f "$MNT/PalServer.sh" ]'); // file-wait: patch BEFORE first launch
-    expect(script).toContain(`sed -i 's|Pal "$@"|Pal -EpicApp=PalServer "$@"|' "$MNT/PalServer.sh"`);
-    expect(script).toContain('grep -q EpicApp'); // idempotent: reboots must not re-patch or restart
-    expect(script).toContain('pgrep -f PalServer-Linux-Shipping >/dev/null 2>&1; then docker restart srv'); // restart only if it launched unflagged
+    // The launcher lives on the data disk and SteamCMD reverts it on every boot (found live); the
+    // image's start.sh is container-fs and sticks.
+    expect(script).toContain(
+      `sed -i 's|STARTCOMMAND=("./PalServer.sh")|STARTCOMMAND=("./PalServer.sh" "-EpicApp=PalServer")|' /home/steam/server/start.sh`,
+    );
+    expect(script).toContain('grep -q EpicApp /home/steam/server/start.sh'); // idempotent across reboots
+    expect(script).toContain('docker restart srv');
   });
 
   it('defaults the mount to /data, or honours the spec volume mountPath', () => {

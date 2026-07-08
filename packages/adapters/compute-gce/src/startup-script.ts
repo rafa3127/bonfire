@@ -66,18 +66,16 @@ export function buildStartupScript(spec: ComputeSpec, opts: StartupScriptOptions
   ];
   // EXPERIMENT (crossplay, live finding): the EOS relay's join probes go unanswered — the server has
   // no EOS session. Community guides say a SteamCMD-installed server needs the EOS auth launch arg
-  // (-EpicApp=PalServer) for console/Game-Pass clients. The launcher lives ON THE DATA DISK (SteamCMD
-  // writes it on first boot), so it cannot be patched up front: a background loop waits for the game
-  // process, patches the launcher once (idempotent), and restarts the container so it relaunches with
-  // the flag. Remove this block if the experiment disproves it.
+  // (-EpicApp=PalServer) for console/Game-Pass clients. Patching the game's own launcher does NOT
+  // stick — SteamCMD re-validates on every container start and reverts it (found live) — so the flag
+  // goes into the image's start.sh (container filesystem, SteamCMD never touches it), which appends
+  // its STARTCOMMAND args straight to the launcher. The early restart lands before the game installs,
+  // so no duplicate community listing. Remove this block if the experiment disproves it.
   lines.push(
-    // Patch as soon as SteamCMD writes the launcher (usually well before first launch, so the game
-    // starts with the flag and no restart — no duplicate community listing). Restart only if the
-    // process beat us to it and is already running unflagged.
-    `( until [ -f "$MNT/PalServer.sh" ]; do sleep 10; done; ` +
-      `if ! grep -q EpicApp "$MNT/PalServer.sh"; then ` +
-      `sed -i 's|Pal "$@"|Pal -EpicApp=PalServer "$@"|' "$MNT/PalServer.sh"; ` +
-      `if docker exec ${spec.name} pgrep -f PalServer-Linux-Shipping >/dev/null 2>&1; then docker restart ${spec.name}; fi; fi ) &`,
+    `( until [ "$(docker inspect -f '{{.State.Running}}' ${spec.name} 2>/dev/null)" = "true" ]; do sleep 5; done; ` +
+      `if ! docker exec ${spec.name} grep -q EpicApp /home/steam/server/start.sh; then ` +
+      `docker exec ${spec.name} sed -i 's|STARTCOMMAND=("./PalServer.sh")|STARTCOMMAND=("./PalServer.sh" "-EpicApp=PalServer")|' /home/steam/server/start.sh; ` +
+      `docker restart ${spec.name}; fi ) &`,
   );
 
   // The agent needs host networking too: it reaches the game's REST API on 127.0.0.1 and the metadata

@@ -203,13 +203,20 @@ export class GceCompute implements ComputePort {
   }
 
   private async detachData(instance: string): Promise<void> {
-    const [op] = await this.instances.detachDisk({
-      project: this.project,
-      zone: this.zone,
-      instance,
-      deviceName: DATA_DEVICE,
-    });
-    await this.awaitZoneOp(op);
+    try {
+      const [op] = await this.instances.detachDisk({
+        project: this.project,
+        zone: this.zone,
+        instance,
+        deviceName: DATA_DEVICE,
+      });
+      await this.awaitZoneOp(op);
+    } catch (err) {
+      // Already detached -> proceed. A half-failed export leaves the disk detached (by design, for
+      // destroy); without this, every RETRY of the hibernate then died at detach with INVALID_USAGE
+      // "No attached disk" instead of resuming (found live: the watchdog's 14:00/14:15 sweeps).
+      if (!String(err instanceof Error ? err.message : err).includes('No attached disk')) throw err;
+    }
   }
 
   private async attachData(instance: string, disk: string): Promise<void> {
@@ -257,15 +264,24 @@ export class GceCompute implements ComputePort {
     return `projects/${this.project}/zones/${this.zone}/disks/${disk}`;
   }
 
-  // `gcloud compute ssh` provisions the key and retries until SSH is reachable. shell:true for Windows
-  // (gcloud resolves to a .cmd on PATH). A future serverless control plane without gcloud would swap
-  // this for a keyed SSH client (ADR 0009 D5). stderr is inherited so gcloud's progress/errors surface.
+  // `gcloud compute ssh` provisions the key and retries until SSH is reachable. stderr is inherited
+  // so gcloud's progress/errors surface. Spawning is platform-split (found live, the batched run's
+  // risk #1): shell:true with an args ARRAY concatenates unescaped, so the remote command's `;`/`do`
+  // spilled into the local /bin/sh on Cloud Run ("Syntax error: 'do' unexpected") before gcloud ever
+  // ran. POSIX spawns gcloud directly, args verbatim, no shell. Windows needs a shell (gcloud is a
+  // .cmd, which Node refuses to spawn shell-less), so it gets ONE pre-quoted line — safe because the
+  // reader-worker commands carry no double quotes.
   private sshSpawn(worker: string, command: string): ChildProcess {
-    return spawn(
-      'gcloud',
-      ['compute', 'ssh', worker, '--zone', this.zone, '--project', this.project, '--command', command, '--quiet'],
-      { shell: true, stdio: ['pipe', 'pipe', 'inherit'] },
-    );
+    const stdio = ['pipe', 'pipe', 'inherit'] as const;
+    if (process.platform !== 'win32') {
+      return spawn(
+        'gcloud',
+        ['compute', 'ssh', worker, '--zone', this.zone, '--project', this.project, '--command', command, '--quiet'],
+        { stdio: [...stdio] },
+      );
+    }
+    const line = `gcloud compute ssh ${worker} --zone ${this.zone} --project ${this.project} --command "${command}" --quiet`;
+    return spawn(line, { shell: true, stdio: [...stdio] });
   }
 
   // The mutating calls (insert/start/stop/delete) are TYPED as returning a gax `LROperation` (which

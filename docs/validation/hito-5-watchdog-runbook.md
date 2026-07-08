@@ -107,3 +107,11 @@ _Record here what the run surfaces, as the Milestone 3 runbook does._
 - **2026-07-07 — `/healthz` is a GFE-reserved path.** Google's frontend intercepts `/healthz` on
   `run.app` hosts and answers its own HTML 404 before the request reaches the container (any method;
   `/health` and every other path route normally). Both services renamed their probe to `/health`.
+
+- **2026-07-08 — risk #1 bit exactly as predicted, and it was quoting:** the first live auto-hibernate
+  fired on time (trigger/grace/classification perfect) and died at `gcloud compute ssh` — Node's
+  `shell:true` with an args ARRAY concatenates unescaped, so the reader command's `;`/`do` spilled
+  into Cloud Run's /bin/sh ("Syntax error: 'do' unexpected") before gcloud ran. Fixed: POSIX spawns
+  gcloud directly (no shell, args verbatim); Windows gets one pre-quoted line. Secondary defect from
+  the same window: a half-failed export leaves the disk detached and every RETRY then died at detach
+  (INVALID_USAGE) — detach is now tolerant of already-detached, so the sweep self-heals.
