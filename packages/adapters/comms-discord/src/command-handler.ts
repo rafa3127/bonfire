@@ -13,7 +13,7 @@ import type {
   ComputeState,
   GameServerPort,
 } from '@bonfire/core';
-import type { HeartbeatReader } from '@bonfire/heartbeat';
+import type { Heartbeat, HeartbeatReader } from '@bonfire/heartbeat';
 import { helpText } from './help.js';
 import type { ParsedCommand } from './parse.js';
 
@@ -23,6 +23,7 @@ export interface CommandHandlerPorts {
   readonly gameAt: (host: string) => GameServerPort; // build a game client for a live host (hibernate)
   readonly heartbeat: HeartbeatReader; // player status while the game REST stays firewalled (D5.1)
   readonly reply: (message: string) => Promise<void>; // the request/response answer to the operator
+  readonly clock?: () => Date; // for heartbeat freshness; injectable for tests, defaults to wall clock
 }
 
 export interface CommandHandlerConfig {
@@ -34,7 +35,18 @@ export interface CommandHandlerConfig {
   // composes core `coldStore` and trusts the autosave — the only honest option for a cloud host: the
   // REST is firewalled to loopback (ADR 0011) and the in-VM agent takes no commands (ADR 0012 D1).
   readonly hibernateMode?: 'graceful' | 'cold';
+  // A heartbeat older than this counts as "the in-VM watcher went quiet" (it publishes every poll,
+  // ~30s). status/who report that plainly instead of guessing — the operator must never have to
+  // decode what a message "really means" (found live, repeatedly).
+  readonly heartbeatStaleMs?: number;
 }
+
+// What the inside of the server is verifiably doing, from the heartbeat + its freshness. This is the
+// honest vocabulary status/who speak: VM state and game state are DIFFERENT layers, reported apart.
+type GameSignal =
+  | { kind: 'none' } // never published (first boot installs the game; or the agent never started)
+  | { kind: 'stale'; ageMs: number } // published before, quiet past the threshold
+  | { kind: 'fresh'; beat: Heartbeat };
 
 export class CommandHandler {
   constructor(
@@ -140,20 +152,42 @@ export class CommandHandler {
     }
   }
 
+  // The VM being up and the game being joinable are DIFFERENT facts; conflating them made every
+  // message a guessing game for the operator (found live). status reports both layers explicitly.
   private async status(): Promise<void> {
     const state = await this.ports.compute.getState(this.currentHandle);
     switch (state.tag) {
       case 'Running': {
-        const beat = (await this.ports.heartbeat.read(this.config.archiveId))?.heartbeat ?? null;
-        const count = beat?.players.length ?? 0;
-        return this.ports.reply(`🔥 Lit at \`${addressOf(state)}\` — ${count} online.`);
+        const address = addressOf(state);
+        const signal = await this.gameSignal();
+        switch (signal.kind) {
+          case 'none':
+            return this.ports.reply(
+              `🌋 The VM is up at \`${address}\`, but no signals from inside yet — a first boot installs the game (~15 min). Not joinable yet.`,
+            );
+          case 'stale':
+            return this.ports.reply(
+              `⚠️ The VM is up at \`${address}\`, but the in-VM watcher went quiet ~${minutes(signal.ageMs)} min ago — the game may be restarting. Check again shortly.`,
+            );
+          case 'fresh':
+            return signal.beat.online
+              ? this.ports.reply(
+                  `🔥 Lit and joinable at \`${address}\` — ${signal.beat.players.length} online.${this.joinHint()}`,
+                )
+              : this.ports.reply(
+                  `🌋 The VM is up at \`${address}\`, but the game inside is still booting — not joinable yet.`,
+                );
+          /* v8 ignore next 2 */
+          default:
+            return assertNever(signal);
+        }
       }
       case 'Starting':
-        return this.ports.reply('🔥 The bonfire is being lit…');
+        return this.ports.reply('🌋 The VM is starting — the game is not up yet.');
       case 'Stopped':
-        return this.ports.reply('💤 Resting (powered off). `/bonfire light` to wake it.');
+        return this.ports.reply('💤 Resting (VM off; the world is on its disk). `/bonfire light` to relight.');
       case 'Absent':
-        return this.ports.reply('🌑 Dark (hibernated). `/bonfire light` to bring it back.');
+        return this.ports.reply('🌑 Dark (no VM; the world lives in cold storage if it was archived). `/bonfire light` restores it.');
       case 'Failed':
         return this.ports.reply(`⚠️ Failed: ${state.reason}`);
       /* v8 ignore next 2 */
@@ -163,14 +197,50 @@ export class CommandHandler {
   }
 
   private async who(): Promise<void> {
-    const beat = (await this.ports.heartbeat.read(this.config.archiveId))?.heartbeat ?? null;
-    if (beat === null || !beat.online) {
-      return this.ports.reply('🌑 The bonfire is dark — nobody is around.');
+    const state = await this.ports.compute.getState(this.currentHandle);
+    if (state.tag === 'Stopped') return this.ports.reply('💤 The bonfire is resting — nobody is around.');
+    if (state.tag === 'Absent') return this.ports.reply('🌑 The bonfire is dark — nobody is around.');
+    if (state.tag !== 'Running') {
+      return this.ports.reply('🌋 The server is not up yet — nobody is around.');
     }
-    if (beat.players.length === 0) {
-      return this.ports.reply('Nobody is online right now.');
+    const signal = await this.gameSignal();
+    switch (signal.kind) {
+      case 'none':
+        return this.ports.reply('🌋 No signals from inside yet — the game is likely still installing (first boot).');
+      case 'stale':
+        return this.ports.reply(
+          `⚠️ The in-VM watcher went quiet ~${minutes(signal.ageMs)} min ago — the game may be restarting.`,
+        );
+      case 'fresh': {
+        if (!signal.beat.online) {
+          return this.ports.reply('🌋 The game is still booting — not joinable yet.');
+        }
+        if (signal.beat.players.length === 0) {
+          return this.ports.reply('Nobody is online right now — the game is up and joinable.');
+        }
+        return this.ports.reply(`🎮 Online: ${signal.beat.players.map((p) => p.name).join(', ')}`);
+      }
+      /* v8 ignore next 2 */
+      default:
+        return assertNever(signal);
     }
-    return this.ports.reply(`🎮 Online: ${beat.players.map((p) => p.name).join(', ')}`);
+  }
+
+  // Reduce the heartbeat + its server-side update time to what is verifiably known about the game.
+  private async gameSignal(): Promise<GameSignal> {
+    const record = await this.ports.heartbeat.read(this.config.archiveId);
+    if (record === null) return { kind: 'none' };
+    const now = this.ports.clock?.() ?? /* v8 ignore next */ new Date();
+    const ageMs = now.getTime() - record.publishedAt.getTime();
+    if (ageMs > (this.config.heartbeatStaleMs ?? DEFAULT_HEARTBEAT_STALE_MS)) return { kind: 'stale', ageMs };
+    return { kind: 'fresh', beat: record.heartbeat };
+  }
+
+  // The Xbox/Game-Pass client cannot direct-connect to an internet IP — it joins via the in-game
+  // community browser (ADR 0014-era live finding), so the joinable message says where to look.
+  private joinHint(): string {
+    const serverName = this.config.spec.env['SERVER_NAME'];
+    return serverName === undefined ? '' : ` Xbox/Game Pass: community browser → "${serverName}".`;
   }
 
   // --- admin tier ---
@@ -266,6 +336,12 @@ function hostOf(address: string): string {
 
 function messageOf(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
+}
+
+const DEFAULT_HEARTBEAT_STALE_MS = 180_000; // 6 missed ~30s publishes = the watcher is genuinely quiet
+
+function minutes(ms: number): number {
+  return Math.round(ms / 60_000);
 }
 
 // Unreachable exhaustiveness guard; whole function ignored so it is not an uncovered function.

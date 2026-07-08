@@ -74,17 +74,25 @@ class StubCompute {
 }
 
 class FakeHeartbeat implements HeartbeatReader {
-  constructor(private readonly beat: Heartbeat | null) {}
+  constructor(
+    private readonly beat: Heartbeat | null,
+    private readonly publishedAt: Date = new Date(0), // fresh relative to the injected epoch clock
+  ) {}
   read(_id: string): Promise<HeartbeatRecord | null> {
-    // publishedAt is irrelevant to the Discord front door (it only reads content); a fixed value keeps
-    // these tests deterministic. The watchdog, which DOES care about freshness, is tested separately.
-    return Promise.resolve(this.beat === null ? null : { heartbeat: this.beat, publishedAt: new Date(0) });
+    return Promise.resolve(this.beat === null ? null : { heartbeat: this.beat, publishedAt: this.publishedAt });
   }
 }
 
 function setup(
   compute: StubCompute,
-  extras: { archive?: FakeArchive; game?: FakeGameServer; heartbeat?: HeartbeatReader; hibernateMode?: 'graceful' | 'cold' } = {},
+  extras: {
+    archive?: FakeArchive;
+    game?: FakeGameServer;
+    heartbeat?: HeartbeatReader;
+    hibernateMode?: 'graceful' | 'cold';
+    clock?: () => Date;
+    specEnv?: Record<string, string>;
+  } = {},
 ) {
   const replies: string[] = [];
   const archive = extras.archive ?? new FakeArchive();
@@ -99,9 +107,11 @@ function setup(
       replies.push(m);
       return Promise.resolve();
     },
+    // Freshness is age-based; pinning the clock to the fake's default publishedAt makes beats fresh.
+    clock: extras.clock ?? (() => new Date(0)),
   };
   const handler = new CommandHandler(ports, {
-    spec: SPEC,
+    spec: extras.specEnv === undefined ? SPEC : { ...SPEC, env: extras.specEnv },
     archiveId: 'palworld',
     graceSeconds: 30,
     ...(extras.hibernateMode !== undefined ? { hibernateMode: extras.hibernateMode } : {}),
@@ -222,26 +232,57 @@ describe('CommandHandler — light (gamer)', () => {
   });
 });
 
-describe('CommandHandler — status (gamer)', () => {
-  it('reports lit with the online count from the heartbeat', async () => {
+describe('CommandHandler — status (gamer): the VM and the game are reported as separate layers', () => {
+  it('joinable: running VM + fresh heartbeat online, with the player count and the Xbox hint', async () => {
     const players: PlayerInfo[] = [{ name: 'a' }, { name: 'b' }];
     const heartbeat = new FakeHeartbeat({ online: true, players });
+    const { handler, replies } = setup(new StubCompute(RUNNING), {
+      heartbeat,
+      specEnv: { SERVER_NAME: 'Bonfire Palworld' },
+    });
+    await handler.handle(gamer('Status'), { authorized: false });
+    expect(replies[0]).toBe(
+      '🔥 Lit and joinable at `1.2.3.4:8211` — 2 online. Xbox/Game Pass: community browser → "Bonfire Palworld".',
+    );
+  });
+
+  it('joinable without a SERVER_NAME omits the hint', async () => {
+    const heartbeat = new FakeHeartbeat({ online: true, players: [] });
     const { handler, replies } = setup(new StubCompute(RUNNING), { heartbeat });
     await handler.handle(gamer('Status'), { authorized: false });
-    expect(replies[0]).toBe('🔥 Lit at `1.2.3.4:8211` — 2 online.');
+    expect(replies[0]).toBe('🔥 Lit and joinable at `1.2.3.4:8211` — 0 online.');
   });
 
-  it('reports 0 online when no heartbeat has been published', async () => {
+  it('running VM with NO heartbeat ever = installing, explicitly NOT joinable', async () => {
     const { handler, replies } = setup(new StubCompute(RUNNING));
     await handler.handle(gamer('Status'), { authorized: false });
-    expect(replies[0]).toBe('🔥 Lit at `1.2.3.4:8211` — 0 online.');
+    expect(replies[0]).toBe(
+      '🌋 The VM is up at `1.2.3.4:8211`, but no signals from inside yet — a first boot installs the game (~15 min). Not joinable yet.',
+    );
   });
 
-  it('reports each non-running state', async () => {
+  it('running VM with a fresh-but-offline heartbeat = game booting, NOT joinable', async () => {
+    const heartbeat = new FakeHeartbeat({ online: false, players: [] });
+    const { handler, replies } = setup(new StubCompute(RUNNING), { heartbeat });
+    await handler.handle(gamer('Status'), { authorized: false });
+    expect(replies[0]).toBe('🌋 The VM is up at `1.2.3.4:8211`, but the game inside is still booting — not joinable yet.');
+  });
+
+  it('running VM with a STALE heartbeat says so, with the age', async () => {
+    const heartbeat = new FakeHeartbeat({ online: true, players: [] }, new Date(0));
+    const tenMinutesLater = () => new Date(10 * 60_000);
+    const { handler, replies } = setup(new StubCompute(RUNNING), { heartbeat, clock: tenMinutesLater });
+    await handler.handle(gamer('Status'), { authorized: false });
+    expect(replies[0]).toBe(
+      '⚠️ The VM is up at `1.2.3.4:8211`, but the in-VM watcher went quiet ~10 min ago — the game may be restarting. Check again shortly.',
+    );
+  });
+
+  it('reports each non-running state honestly', async () => {
     for (const [state, re] of [
-      [{ tag: 'Starting' }, /being lit/],
-      [{ tag: 'Stopped' }, /Resting/],
-      [{ tag: 'Absent' }, /Dark \(hibernated\)/],
+      [{ tag: 'Starting' }, /VM is starting — the game is not up yet/],
+      [{ tag: 'Stopped' }, /Resting \(VM off; the world is on its disk\)/],
+      [{ tag: 'Absent' }, /Dark \(no VM/],
       [{ tag: 'Failed', reason: 'x' }, /Failed: x/],
     ] as const) {
       const { handler, replies } = setup(new StubCompute(state));
@@ -251,25 +292,45 @@ describe('CommandHandler — status (gamer)', () => {
   });
 });
 
-describe('CommandHandler — who (gamer)', () => {
-  it('says dark when there is no heartbeat', async () => {
-    const { handler, replies } = setup(new StubCompute(RUNNING));
-    await handler.handle(gamer('Who'), { authorized: false });
-    expect(replies[0]).toMatch(/dark/);
+describe('CommandHandler — who (gamer): never says "dark" about a running VM', () => {
+  it('distinguishes resting, dark and starting', async () => {
+    for (const [state, re] of [
+      [{ tag: 'Stopped' }, /resting — nobody is around/],
+      [{ tag: 'Absent' }, /dark — nobody is around/],
+      [{ tag: 'Starting' }, /not up yet — nobody is around/],
+      [{ tag: 'Failed', reason: 'x' }, /not up yet — nobody is around/],
+    ] as const) {
+      const { handler, replies } = setup(new StubCompute(state));
+      await handler.handle(gamer('Who'), { authorized: false });
+      expect(replies[0]).toMatch(re);
+    }
   });
 
-  it('says dark when the heartbeat is offline', async () => {
+  it('running + no heartbeat ever = likely installing (NOT "dark")', async () => {
+    const { handler, replies } = setup(new StubCompute(RUNNING));
+    await handler.handle(gamer('Who'), { authorized: false });
+    expect(replies[0]).toBe('🌋 No signals from inside yet — the game is likely still installing (first boot).');
+  });
+
+  it('running + stale heartbeat says the watcher went quiet, with the age', async () => {
+    const heartbeat = new FakeHeartbeat({ online: true, players: [] }, new Date(0));
+    const { handler, replies } = setup(new StubCompute(RUNNING), { heartbeat, clock: () => new Date(4 * 60_000) });
+    await handler.handle(gamer('Who'), { authorized: false });
+    expect(replies[0]).toBe('⚠️ The in-VM watcher went quiet ~4 min ago — the game may be restarting.');
+  });
+
+  it('running + fresh-but-offline heartbeat = booting (NOT "dark")', async () => {
     const heartbeat = new FakeHeartbeat({ online: false, players: [] });
     const { handler, replies } = setup(new StubCompute(RUNNING), { heartbeat });
     await handler.handle(gamer('Who'), { authorized: false });
-    expect(replies[0]).toMatch(/dark/);
+    expect(replies[0]).toBe('🌋 The game is still booting — not joinable yet.');
   });
 
-  it('says nobody is online when up but empty', async () => {
+  it('says nobody is online when up but empty — and that it IS joinable', async () => {
     const heartbeat = new FakeHeartbeat({ online: true, players: [] });
     const { handler, replies } = setup(new StubCompute(RUNNING), { heartbeat });
     await handler.handle(gamer('Who'), { authorized: false });
-    expect(replies[0]).toBe('Nobody is online right now.');
+    expect(replies[0]).toBe('Nobody is online right now — the game is up and joinable.');
   });
 
   it('lists the online players', async () => {

@@ -93,3 +93,12 @@ _Record here what the run surfaces._
   Cloud composition roots now default `COMMUNITY=true` + `SERVER_PASSWORD` (the community listing is
   public); Store clients join via the in-game community browser (search the server name), and the
   password gates entry.
+
+- **2026-07-08 — status/who conflated the VM with the game and made the operator guess** (defect #9,
+  promoted from a note to a live pain point). They now report the layers separately from verifiable
+  signals — compute state, heartbeat freshness (stale threshold ~3 min), and the game's own online
+  flag: "VM up, installing", "game booting — not joinable", "watcher went quiet ~N min ago",
+  "joinable — N online (+ the Xbox community-browser hint)". `who` never says "dark" about a running
+  VM again. Also observed: the in-process readiness watcher dies silently if Cloud Run reaps the idle
+  instance mid-watch (accepted D6 best-effort; the honest `status` is the fallback — a future
+  improvement is announcing readiness from the in-VM agent, which cannot be reaped).
