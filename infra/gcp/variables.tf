@@ -151,3 +151,9 @@ variable "server_password" {
   default     = null
   sensitive   = true
 }
+
+variable "query_udp_port" {
+  description = "The server's query port (discovery/join negotiation) — part of the public surface a community/crossplay server needs; the console join flow dies silently without it (found live)."
+  type        = number
+  default     = 27015
+}

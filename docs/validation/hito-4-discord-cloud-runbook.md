@@ -117,3 +117,9 @@ _Record here what the run surfaces._
   heartbeat — including the PREVIOUS server's stale object — so the watcher's already-ready guard
   silenced every announcement ever; the probe now requires freshness (<90s), matching the honest
   status' staleness stance.
+
+- **2026-07-08 — the query port (27015/udp) is part of the public surface.** With only the game port
+  open, the console/crossplay join negotiation died silently — dropped at the GCP fabric, invisible
+  even to tcpdump on the VM (the EOS relay's probes to 8211 DID arrive and went unanswered, which
+  pointed the wrong way). Working community-server setups forward both. The firewall rule now opens
+  `udp:8211` + `udp:27015`; REST/RCON stay closed (ADR 0011 posture intact).
