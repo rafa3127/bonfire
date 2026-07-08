@@ -55,6 +55,11 @@ export function buildStartupScript(spec: ComputeSpec, opts: StartupScriptOptions
     'if ! blkid "$DISK" >/dev/null 2>&1; then mkfs.ext4 -F "$DISK"; fi',
     'mount -o discard,defaults "$DISK" "$MNT"',
     `echo '${b64(spec.env)}' | base64 -d > ${ENV_FILE}`,
+    // The VM's public address only exists at runtime (ephemeral IP, ADR 0008 D3), so provision-time
+    // env cannot carry it. Game-server images announce it to their lobby/browser as PUBLIC_IP —
+    // found live: with it empty, the server LISTS publicly but every join times out (the lobby has
+    // no address to hand out). Appended at boot from the metadata server, after the base64 env.
+    `echo "PUBLIC_IP=$(curl -s -H 'Metadata-Flavor: Google' http://metadata.google.internal/computeMetadata/v1/instance/network-interfaces/0/access-configs/0/external-ip)" >> ${ENV_FILE}`,
     `docker run -d --name ${spec.name} --restart=always --network host --env-file ${ENV_FILE} -v "$MNT":${mountPath} ${spec.image}`,
   ];
   // The agent needs host networking too: it reaches the game's REST API on 127.0.0.1 and the metadata

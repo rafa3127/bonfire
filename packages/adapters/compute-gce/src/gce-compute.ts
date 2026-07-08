@@ -50,6 +50,12 @@ export interface GceComputeOptions {
   // so it should be a least-privilege account (compute.instances.stop + get on itself). When unset, GCE
   // uses the project's default compute SA — convenient for a smoke test, but NOT least-privilege.
   serviceAccountEmail?: string;
+  // Full id of the self-stop role (e.g. projects/<p>/roles/bonfireVmSelfStop). When set together with
+  // serviceAccountEmail, provision BINDS it on the fresh instance so the agent can stop its own VM.
+  // Instance IAM dies with the instance, so this must happen on EVERY provision — it was a manual
+  // runbook step until the live run showed it silently regressing on each destroy+kindle (the agent's
+  // self-stop then fails and the game churns through save/shutdown/relaunch forever).
+  selfStopRoleId?: string;
   // Injectable clients (tests / custom auth); default to ADC-based clients.
   instances?: InstancesClient;
   disks?: DisksClient;
@@ -65,6 +71,7 @@ export class GceCompute implements ComputePort {
   private readonly networkTag: string;
   private readonly startupAgent: StartupScriptOptions;
   private readonly serviceAccountEmail: string | undefined;
+  private readonly selfStopRoleId: string | undefined;
   private readonly instances: InstancesClient;
   private readonly disks: DisksClient;
   private readonly zoneOps: ZoneOperationsClient;
@@ -81,6 +88,7 @@ export class GceCompute implements ComputePort {
       ...(opts.agentEnv !== undefined ? { agentEnv: opts.agentEnv } : {}),
     };
     this.serviceAccountEmail = opts.serviceAccountEmail;
+    this.selfStopRoleId = opts.selfStopRoleId;
     this.instances = opts.instances ?? new InstancesClient();
     this.disks = opts.disks ?? new DisksClient();
     this.zoneOps = opts.zoneOperations ?? new ZoneOperationsClient();
@@ -93,7 +101,22 @@ export class GceCompute implements ComputePort {
       instanceResource: this.toInstanceResource(spec),
     });
     await this.awaitZoneOp(op);
+    if (this.serviceAccountEmail !== undefined && this.selfStopRoleId !== undefined) {
+      await this.grantSelfStop(spec.name, this.selfStopRoleId, this.serviceAccountEmail);
+    }
     return { id: spec.name }; // the instance name is the stable handle (zone lives in this adapter)
+  }
+
+  // Instance-scoped IAM (ADR 0011 D2): the VM's SA gets stop+get on exactly this instance, granted at
+  // provision time because instance IAM does not outlive the instance. Read-modify-write on the policy.
+  private async grantSelfStop(instance: string, role: string, email: string): Promise<void> {
+    const scope = { project: this.project, zone: this.zone, resource: instance };
+    const [policy] = await this.instances.getIamPolicy(scope);
+    const bindings = [...(policy.bindings ?? []), { role, members: [`serviceAccount:${email}`] }];
+    await this.instances.setIamPolicy({
+      ...scope,
+      zoneSetPolicyRequestResource: { policy: { ...policy, bindings } },
+    });
   }
 
   async powerOn(handle: ComputeHandle): Promise<void> {

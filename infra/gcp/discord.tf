@@ -124,6 +124,12 @@ resource "google_cloud_run_v2_service" "discord" {
         name  = "VM_SERVICE_ACCOUNT"
         value = google_service_account.vm.email
       }
+      env {
+        # provision binds this role on each fresh instance (instance IAM dies with the instance —
+        # the manual runbook step silently regressed on every destroy+kindle until this).
+        name  = "VM_SELF_STOP_ROLE"
+        value = google_project_iam_custom_role.vm_self_stop.id
+      }
       dynamic "env" {
         for_each = var.agent_image == null ? [] : [var.agent_image]
         content {

@@ -27,6 +27,9 @@ const EnvSchema = z.object({
   AGENT_IMAGE: z.string().optional(),
   POLL_INTERVAL_MS: z.coerce.number().int().positive().default(30_000),
   VM_SERVICE_ACCOUNT: z.string().optional(),
+  // Full id of the self-stop role; with VM_SERVICE_ACCOUNT set, provision binds it per-instance so
+  // the agent can stop its own VM (instance IAM dies with the instance — no more manual runbook step).
+  VM_SELF_STOP_ROLE: z.string().optional(),
 
   // The heartbeat is REQUIRED here (unlike palworld-gce): with the game REST firewalled, it is the
   // ONLY source /bonfire status and /bonfire who have (ADR 0012 D5.1).
@@ -74,6 +77,7 @@ export interface ComputeConfig {
   agentImage?: string;
   agentEnv?: Record<string, string>;
   serviceAccountEmail?: string;
+  selfStopRoleId?: string;
 }
 
 export interface AppConfig {
@@ -147,6 +151,7 @@ export function loadConfig(env: Record<string, string | undefined>): AppConfig {
       ...(e.AGENT_IMAGE !== undefined ? { agentImage: e.AGENT_IMAGE } : {}),
       agentEnv,
       ...(e.VM_SERVICE_ACCOUNT !== undefined ? { serviceAccountEmail: e.VM_SERVICE_ACCOUNT } : {}),
+      ...(e.VM_SELF_STOP_ROLE !== undefined ? { selfStopRoleId: e.VM_SELF_STOP_ROLE } : {}),
     },
     bucket: e.GCS_BUCKET,
     heartbeat: { bucket: e.HEARTBEAT_BUCKET, prefix: e.HEARTBEAT_PREFIX },

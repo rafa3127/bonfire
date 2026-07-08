@@ -102,3 +102,10 @@ _Record here what the run surfaces._
   VM again. Also observed: the in-process readiness watcher dies silently if Cloud Run reaps the idle
   instance mid-watch (accepted D6 best-effort; the honest `status` is the fallback — a future
   improvement is announcing readiness from the in-VM agent, which cannot be reaped).
+
+- **2026-07-08 — listed but unjoinable: the lobby registration carried `PublicIP=""`**, and the
+  per-instance self-stop binding silently regressed on destroy+kindle (instance IAM dies with the
+  instance), resuming the save/shutdown/relaunch churn. Fixed together: the startup script appends
+  `PUBLIC_IP` from the metadata server at boot (the ephemeral IP cannot be known at provision time),
+  and `GceCompute.provision` now binds the self-stop role on every fresh instance
+  (`VM_SELF_STOP_ROLE`, wired from Terraform's role id output) — the manual runbook step is gone.

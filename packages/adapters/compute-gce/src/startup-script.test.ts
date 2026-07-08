@@ -34,6 +34,17 @@ describe('buildStartupScript (GCE)', () => {
     expect(decodeEnvFile(script)).toBe(`ADMIN_PASSWORD=p'a$$"w \`x y\nRCON=on`);
   });
 
+  it('appends the runtime PUBLIC_IP (metadata server) to the game env AFTER the baked env, BEFORE the run', () => {
+    const script = buildStartupScript(spec());
+    const bakedAt = script.indexOf("| base64 -d > /run/bonfire.env");
+    const publicIpAt = script.indexOf(
+      'echo "PUBLIC_IP=$(curl -s -H \'Metadata-Flavor: Google\' http://metadata.google.internal/computeMetadata/v1/instance/network-interfaces/0/access-configs/0/external-ip)" >> /run/bonfire.env',
+    );
+    const runAt = script.indexOf('docker run -d --name srv ');
+    expect(publicIpAt).toBeGreaterThan(bakedAt); // append, never overwrite the baked env
+    expect(runAt).toBeGreaterThan(publicIpAt); // the game must boot with the address already present
+  });
+
   it('defaults the mount to /data, or honours the spec volume mountPath', () => {
     expect(buildStartupScript(spec())).toContain('"$MNT":/data');
     expect(buildStartupScript(spec({ volumes: [{ name: 'd', mountPath: '/game' }] }))).toContain('"$MNT":/game');

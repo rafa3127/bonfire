@@ -23,6 +23,9 @@ const EnvSchema = z.object({
   AGENT_IMAGE: z.string().optional(),
   POLL_INTERVAL_MS: z.coerce.number().int().positive().default(30_000), // agent watch cadence
   VM_SERVICE_ACCOUNT: z.string().optional(), // least-privilege SA the VM (and its agent's ADC) runs as
+  // Full id of the self-stop role; with VM_SERVICE_ACCOUNT set, provision binds it per-instance so
+  // the agent can stop its own VM (instance IAM dies with the instance — no more manual runbook step).
+  VM_SELF_STOP_ROLE: z.string().optional(),
   // Where the agent publishes its player-status heartbeat (ADR 0013 D5). Optional, but without it the
   // watchdog's leak signal and the Discord front door's /status have nothing to read.
   HEARTBEAT_BUCKET: z.string().min(1).optional(),
@@ -62,6 +65,7 @@ export interface ComputeConfig {
   agentImage?: string;
   agentEnv?: Record<string, string>;
   serviceAccountEmail?: string; // least-privilege SA the VM runs as (ADR 0011 D2)
+  selfStopRoleId?: string; // provision binds it per-instance (self-stop, ADR 0011 D2)
 }
 
 export interface GameConnection {
@@ -144,6 +148,7 @@ export function loadConfig(env: Record<string, string | undefined>): AppConfig {
       ...(e.AGENT_IMAGE !== undefined ? { agentImage: e.AGENT_IMAGE } : {}),
       agentEnv,
       ...(e.VM_SERVICE_ACCOUNT !== undefined ? { serviceAccountEmail: e.VM_SERVICE_ACCOUNT } : {}),
+      ...(e.VM_SELF_STOP_ROLE !== undefined ? { selfStopRoleId: e.VM_SELF_STOP_ROLE } : {}),
     },
     game: { restPort: e.REST_PORT, adminPassword: e.ADMIN_PASSWORD },
   };
