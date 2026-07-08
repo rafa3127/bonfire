@@ -73,3 +73,22 @@ from outside uses an IAP/SSH tunnel, not an open port.
   project's "real I/O is integration-only / batched" discipline.
 - Milestone 3 DoD is now fully realizable: `kindle` (CLI) → play → **auto-rest** (in-VM, self-stop) →
   re-`kindle`/`wake`, with REST/RCON private and idle cost at disk-only after a rest.
+
+## Amendment (2026-07-08) — D3 refined by two live findings
+
+The **posture** of D3 (open only the game's public surface; REST/RCON never publicly reachable) is
+unchanged. Two things about its **realization** proved wrong in production:
+
+1. **The public surface is game UDP + query UDP, not the game port alone.** A community/crossplay
+   server answers discovery and join negotiation on the query port (default `27015`); with only
+   `8211` open the console join flow died silently. The GCP rule now opens both, and the query port
+   is declared in `ComputeSpec.ports` by the cloud composition roots (with `QUERY_PORT` also fed to
+   the container), so the surface derives from one place.
+2. **There are TWO firewalls, and D3 had only considered one.** Container-Optimized OS ships its own
+   iptables with `INPUT DROP` (accepting only loopback/ICMP/established/tcp:22), and with
+   `--network host` docker adds no per-port rules — so every inbound game packet was dropped inside
+   the VM while the GCP rule stood open. The startup script now opens the HOST firewall for exactly
+   the spec's UDP ports; TCP (REST/RCON) stays host-closed, preserving this ADR's posture at both
+   layers. Diagnostic trap worth recording: tcpdump taps before netfilter, so captures showed joins
+   "arriving and going unanswered" — which exonerated the network for weeks. The full defect ladder
+   lives in `docs/validation/hito-4-discord-cloud-runbook.md` (2026-07-08 entries).

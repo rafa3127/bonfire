@@ -153,3 +153,14 @@ _Record here what the run surfaces._
   derive from the spec; `QUERY_PORT` also rides to the container so the arg cannot diverge).
   Requires re-provisioning (metadata carries the script): hibernate → light, or destroy → kindle.
   The Game-Pass join test against the reprovisioned server is the remaining confirmation.
+
+- **2026-07-08 — CONFIRMED: first successful Game-Pass join against the cloud server.** After
+  `hibernate → light` re-provisioned the VM with the host-firewall fix (discord:15), the player
+  joined via the community browser on the first attempt — closing the saga. Also validated in
+  production on the same day: a warm boot with a CHANGED ephemeral IP regenerated the ini with the
+  fresh address (the container re-create fix working), and the in-VM agent auto-rested the idle VM
+  repeatedly throughout the debugging rounds (once mid-diagnosis — the SSH session died under us,
+  which is the agent doing its job). Operational notes for future rounds: the IAP tunnel kills
+  long-lived silent SSH sessions (keep commands short; run captures detached via a named container
+  and fetch promptly), and `tcpdump` is not on COS — use a throwaway `nicolaka/netshoot` container
+  with `--net=host`.
