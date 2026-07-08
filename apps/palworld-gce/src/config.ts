@@ -42,6 +42,11 @@ const EnvSchema = z.object({
   INSTANCE_NAME: z.string().default('palworld'), // GCE VM name + the archive id
   PLAYERS: z.coerce.number().int().positive().default(16),
   GAME_PORT: z.coerce.number().int().positive().default(8211),
+  // The query port is part of the game's public surface (found live, like the GCP rule already
+  // records): the crossplay join negotiation dies without it. Declared in the spec so the host
+  // firewall derives from the same place, and forwarded to the container so arg and firewall
+  // cannot diverge.
+  QUERY_PORT: z.coerce.number().int().positive().default(27015),
   RCON_PORT: z.coerce.number().int().positive().default(25575),
   REST_PORT: z.coerce.number().int().positive().default(8212),
 
@@ -98,10 +103,12 @@ export function loadConfig(env: Record<string, string | undefined>): AppConfig {
       RCON_PORT: String(e.RCON_PORT),
       REST_API_ENABLED: 'true',
       REST_API_PORT: String(e.REST_PORT),
+      QUERY_PORT: String(e.QUERY_PORT),
     },
     // The game port leads: it becomes the primary port GceCompute surfaces in ComputeState.address.
     ports: [
       { port: e.GAME_PORT, protocol: 'udp' },
+      { port: e.QUERY_PORT, protocol: 'udp' },
       { port: e.RCON_PORT, protocol: 'tcp' },
       { port: e.REST_PORT, protocol: 'tcp' },
     ],

@@ -21,6 +21,11 @@ describe('loadConfig (gce)', () => {
     expect(config.spec.image).toBe('thijsvanloef/palworld-server-docker:latest');
     // The game (UDP) port leads so it becomes the address GceCompute surfaces.
     expect(config.spec.ports[0]).toEqual({ port: 8211, protocol: 'udp' });
+    // The query port rides in the spec (public surface — the host firewall derives from it) AND in
+    // the container env, so the game's -queryport and the firewall cannot diverge.
+    expect(config.spec.ports[1]).toEqual({ port: 27015, protocol: 'udp' });
+    expect(config.spec.env['QUERY_PORT']).toBe('27015');
+    expect(loadConfig({ ...required, QUERY_PORT: '27016' }).spec.ports[1]).toEqual({ port: 27016, protocol: 'udp' });
     expect(config.spec.volumes).toEqual([{ name: 'data', mountPath: '/palworld' }]);
     expect(config.spec.env).toMatchObject({ ADMIN_PASSWORD: 'secret', REST_API_ENABLED: 'true', COMMUNITY: 'true' });
     expect(config.spec.env['SERVER_PASSWORD']).toBeUndefined();

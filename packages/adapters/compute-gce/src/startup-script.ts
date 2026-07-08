@@ -2,9 +2,10 @@
 // from @google-cloud/compute and 100% unit-testable + in the coverage gate (mirrors mapping.ts). The
 // adapter embeds the returned string as the instance's `startup-script` metadata.
 //
-// What the script does: format (first use) + mount the separate data disk, then `docker run` the same
-// container image used locally with host networking (so the game's UDP port is reachable; a
-// tag-targeted firewall rule — separate infra — opens it). Self-healing per ADR 0008 D2: the image's
+// What the script does: format (first use) + mount the separate data disk, open the HOST firewall for
+// the spec's UDP ports, then `docker run` the same container image used locally with host networking.
+// TWO firewalls stand between a player and the game: the GCP fabric rule (tag-targeted, separate
+// infra) and COS's own iptables — and the host one must be opened here. Self-healing per ADR 0008 D2: the image's
 // own entrypoint fetches the game binaries if the volume is empty, so this works for both whole-volume
 // and world-only archives.
 //
@@ -62,6 +63,15 @@ export function buildStartupScript(spec: ComputeSpec, opts: StartupScriptOptions
     // printf with a LEADING newline: the decoded env-file has no trailing one, and a bare `echo >>`
     // glued PUBLIC_IP onto its last line, silently corrupting both vars (also found live).
     `printf '\\nPUBLIC_IP=%s\\n' "$(curl -s -H 'Metadata-Flavor: Google' http://metadata.google.internal/computeMetadata/v1/instance/network-interfaces/0/access-configs/0/external-ip)" >> ${ENV_FILE}`,
+    // COS ships a HOST firewall with `INPUT DROP` that only accepts lo/ICMP/established/tcp:22 — and
+    // with --network host docker adds no rules, so every inbound game packet died INSIDE the VM while
+    // the GCP fabric rule was open (found live, closing weeks of listed-but-unjoinable: tcpdump taps
+    // BEFORE netfilter, so captures showed the joins "arriving unanswered" on a port nothing could
+    // reach). Open exactly the spec's UDP surface; TCP (REST/RCON) stays host-closed on the ADR 0011
+    // posture. `-I` not `-A`: prepend, so no later rule can shadow these.
+    ...spec.ports
+      .filter((p) => p.protocol === 'udp')
+      .map((p) => `iptables -I INPUT -p udp --dport ${p.port} -j ACCEPT`),
     // A warm boot (stop -> start of a rested VM — the normal re-kindle path) still has the previous
     // boot's containers on the boot disk: docker's restart policy revives the game with its ORIGINAL
     // env — the PREVIOUS ephemeral PUBLIC_IP — and the name conflict then kills this whole script

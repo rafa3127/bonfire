@@ -67,6 +67,31 @@ describe('buildStartupScript (GCE)', () => {
     expect(buildStartupScript(spec(), { agentImage: 'agent:1' })).not.toContain('EpicApp');
   });
 
+  it('opens the HOST firewall for each UDP port in the spec, before the game runs (COS defaults INPUT DROP)', () => {
+    // Two firewalls stand between a player and the game; the GCP rule alone left every join dying
+    // inside the VM (found live). UDP only: REST/RCON stay host-closed per the ADR 0011 posture.
+    const script = buildStartupScript(
+      spec({
+        ports: [
+          { port: 8211, protocol: 'udp' },
+          { port: 27015, protocol: 'udp' },
+          { port: 25575, protocol: 'tcp' },
+        ],
+      }),
+    );
+    const gameAcceptAt = script.indexOf('iptables -I INPUT -p udp --dport 8211 -j ACCEPT');
+    const queryAcceptAt = script.indexOf('iptables -I INPUT -p udp --dport 27015 -j ACCEPT');
+    const runAt = script.indexOf('docker run -d --name srv ');
+    expect(gameAcceptAt).toBeGreaterThan(-1);
+    expect(queryAcceptAt).toBeGreaterThan(-1);
+    expect(runAt).toBeGreaterThan(Math.max(gameAcceptAt, queryAcceptAt));
+    expect(script).not.toContain('--dport 25575'); // tcp stays host-closed
+  });
+
+  it('opens no host-firewall port when the spec declares no UDP', () => {
+    expect(buildStartupScript(spec({ ports: [{ port: 25575, protocol: 'tcp' }] }))).not.toContain('iptables');
+  });
+
   it('defaults the mount to /data, or honours the spec volume mountPath', () => {
     expect(buildStartupScript(spec())).toContain('"$MNT":/data');
     expect(buildStartupScript(spec({ volumes: [{ name: 'd', mountPath: '/game' }] }))).toContain('"$MNT":/game');

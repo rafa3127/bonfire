@@ -28,6 +28,10 @@ describe('loadConfig (discord-gce)', () => {
     });
     expect(config.spec.name).toBe('palworld');
     expect(config.spec.ports[0]).toEqual({ port: 8211, protocol: 'udp' });
+    // The query port rides in the spec (public surface — the host firewall derives from it) AND in
+    // the container env, so the game's -queryport and the firewall cannot diverge.
+    expect(config.spec.ports[1]).toEqual({ port: 27015, protocol: 'udp' });
+    expect(config.spec.env['QUERY_PORT']).toBe('27015');
     expect(config.bucket).toBe('save-bucket');
     expect(config.heartbeat).toEqual({ bucket: 'hb-bucket', prefix: 'heartbeats/' });
     expect(config.game).toEqual({ restPort: 8212, gamePort: 8211, adminPassword: 'secret' });

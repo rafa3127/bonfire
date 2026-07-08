@@ -137,3 +137,19 @@ _Record here what the run surfaces._
   Milestone 5 runbook entry of the same date; the decisive Game-Pass join test against a fresh
   kindle is still pending. Same inspection also flagged the VM boot disk full (`no space left on
   device` pulling an image) — watch it.
+
+- **2026-07-08 — ROOT CAUSE of the whole listed-but-unjoinable saga: COS's HOST firewall.**
+  Container-Optimized OS ships its own iptables with `INPUT DROP` accepting only
+  lo/ICMP/established/tcp:22 — and with `--network host` docker adds no per-port rules, so every
+  inbound game packet died INSIDE the VM while the GCP fabric rule stood open. The trap: tcpdump
+  taps BEFORE netfilter, so every capture showed joins "arriving and going unanswered" — which kept
+  pointing at the game/EOS instead of the host. Proven live with a clean discriminator ladder: with
+  PublicIP fresh (re-create fix), version parity exact (`v0.7.3.90464` both sides), no password, no
+  VPN (a first round from the player's VPN egress muddied attribution), a full-UDP 10-min capture
+  showed the player's three join bursts reaching 8211 and the server emitting ZERO outbound UDP —
+  then `iptables -L INPUT` on the VM showed the DROP policy with no game-port rule. Fix: the startup
+  script now opens the host firewall for exactly the spec's UDP ports (`iptables -I INPUT`), TCP
+  stays host-closed (ADR 0011 posture), and the query port joins `spec.ports` (both firewalls
+  derive from the spec; `QUERY_PORT` also rides to the container so the arg cannot diverge).
+  Requires re-provisioning (metadata carries the script): hibernate → light, or destroy → kindle.
+  The Game-Pass join test against the reprovisioned server is the remaining confirmation.
