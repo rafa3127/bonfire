@@ -22,6 +22,7 @@ import type { ComputeHandle, ComputePort, ComputeSpec, ComputeState, StateBlob }
 import { toComputeState } from './mapping.js';
 import { DATA_DEVICE, buildStartupScript, type StartupScriptOptions } from './startup-script.js';
 import { buildReaderStartupScript } from './reader-worker.js';
+import { tarGuarded } from './tar-guard.js';
 
 type IInstance = protos.google.cloud.compute.v1.IInstance;
 type IOperation = protos.google.cloud.compute.v1.IOperation;
@@ -177,11 +178,14 @@ export class GceCompute implements ComputePort {
     await this.detachData(handle.id);
     const worker = readerName(handle.id);
     await this.provisionReader(worker, disk, 'export');
+    await this.warmSsh(worker);
     // Wait for the startup-script mount, then tar the volume to stdout. Uncompressed (`cf`, not `czf`):
     // gzip stamps a timestamp into its header, which would make export -> import -> re-export bytes
     // differ and break the round-trip contract. Compression is a later, deterministic-flagged add.
+    // tarGuarded: the blob is about to become the world's only copy — refuse to hand out a stream
+    // whose first block is not a tar header (see tar-guard.ts for the live defect this guards).
     const command = `until mountpoint -q ${READER_MOUNT}; do sleep 1; done; sudo tar cf - -C ${READER_MOUNT} .`;
-    return streamThenCleanup(this.sshSpawn(worker, command), () => this.destroyWorker(worker));
+    return tarGuarded(streamThenCleanup(this.sshSpawn(worker, command), () => this.destroyWorker(worker)));
   }
 
   // ADR 0009 — restore a blob onto the freshly-provisioned (unformatted) data disk before powerOn. Same
@@ -194,6 +198,7 @@ export class GceCompute implements ComputePort {
     const worker = readerName(handle.id);
     await this.provisionReader(worker, disk, 'import');
     try {
+      await this.warmSsh(worker);
       const command = `until mountpoint -q ${READER_MOUNT}; do sleep 1; done; sudo tar xf - -C ${READER_MOUNT}`;
       await pipeToChild(data, this.sshSpawn(worker, command));
     } finally {
@@ -284,6 +289,17 @@ export class GceCompute implements ComputePort {
     return spawn(line, { shell: true, stdio: [...stdio] });
   }
 
+  // A throwaway ssh (`true`) run BEFORE any streaming ssh. gcloud's first connection does keygen,
+  // metadata propagation and reachability retries — and ssh-keygen chats on STDOUT (found live
+  // 2026-07-09: on a fresh Cloud Run instance that chatter became the first 532 bytes of the lpc
+  // world archive). The warm-up absorbs all of it in a child whose stdout is nobody's data, so the
+  // streaming spawn that follows connects instantly and emits tar bytes only.
+  private async warmSsh(worker: string): Promise<void> {
+    const child = this.sshSpawn(worker, 'true');
+    child.stdout?.resume(); // discard the chatter
+    await exitOk(child);
+  }
+
   // The mutating calls (insert/start/stop/delete) are TYPED as returning a gax `LROperation` (which
   // would have `.promise()`), but @google-cloud/compute's REST transport actually returns a bare
   // zonal `IOperation` data object at runtime — calling `.promise()` on it throws. So accept the op as
@@ -365,23 +381,38 @@ function streamThenCleanup(child: ChildProcess, cleanup: () => Promise<void>): S
   })();
 }
 
-// Pipe the blob into the SSH child's stdin and wait for a clean exit (tar extract).
+// Pipe the blob into the SSH child's stdin and wait for a clean exit (tar extract). A broken pipe
+// (EPIPE / premature close) means the child died under us — its exit error names the cause (the
+// remote command's exit code); any OTHER pipeline error (e.g. the source blob failing mid-read) is
+// itself the cause and must not be masked by the exit code the dying child then produces.
 async function pipeToChild(data: StateBlob, child: ChildProcess): Promise<void> {
   if (child.stdin === null) throw new Error('GceCompute: ssh child has no stdin');
   const exit = exitOk(child);
-  await pipeline(Readable.from(data), child.stdin);
+  try {
+    await pipeline(Readable.from(data), child.stdin);
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code;
+    if (code === 'EPIPE' || code === 'ERR_STREAM_PREMATURE_CLOSE') await exit; // throws the real cause
+    throw err;
+  }
   await exit;
 }
 
-// Resolve when the child exits 0; reject on spawn error or a non-zero exit code.
+// Resolve when the child exits 0; reject on spawn error or a non-zero exit code. The rejection is
+// pre-handled (a no-op catch on a separate branch): the promise is created before it is awaited, and
+// a child dying in that window otherwise crashes the whole process as an unhandled rejection — found
+// live 2026-07-09: a failed remote tar rejected `exit` while pipeToChild was still in pipeline(),
+// Node killed the Cloud Run instance, and every finally-cleanup (reader teardown) was skipped.
 function exitOk(child: ChildProcess): Promise<void> {
-  return new Promise((resolve, reject) => {
+  const exit = new Promise<void>((resolve, reject) => {
     child.on('error', reject);
     child.on('close', (code) => {
       if (code === 0) resolve();
       else reject(new Error(`gcloud ssh exited with code ${code ?? 'null'}`));
     });
   });
+  exit.catch(() => {}); // mark handled; awaiting `exit` later still rejects normally
+  return exit;
 }
 
 // host:port the workload is reachable at, or undefined: the external IP off the first NIC, joined with

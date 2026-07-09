@@ -132,3 +132,38 @@ _Record here what the run surfaces, as the Milestone 3 runbook does._
   gcloud directly (no shell, args verbatim); Windows gets one pre-quoted line. Secondary defect from
   the same window: a half-failed export leaves the disk detached and every RETRY then died at detach
   (INVALID_USAGE) — detach is now tolerant of already-detached, so the sweep self-heals.
+
+- **2026-07-09 — Scenario A ran UNATTENDED and half-passed: the sweep was perfect, the archive was
+  poisoned.** The lpc server auto-rested at 03:26Z; the 03:45Z sweep correctly held (inside the
+  grace); the 04:00Z sweep hibernated it (reader VM, export, archive write, VM+disk destroyed; the
+  04:15Z sweep saw zero servers). But the exported object was NOT a tar: **ssh-keygen chats on
+  STDOUT**, and on a fresh scale-to-zero Cloud Run instance the first `gcloud compute ssh` generates
+  the key *inside the streaming child* — 532 bytes of keygen banner landed as the head of the
+  archive, de-aligning every tar block. The morning's `/bonfire light` wake then died at the import
+  ("This does not look like a tar archive"), which surfaced two more defects: (1) the rejected `exit`
+  promise in `pipeToChild` was unhandled while `pipeline()` was still writing, so Node killed the
+  whole Cloud Run instance — skipping the reader teardown (orphaned reader VM, a cost leak) and
+  answering the user nothing; (2) the half-woken server then read as a stopped VM with no address
+  ("unknown address" in Discord). The world survived: the object's tail held tar's proper EOF, so the
+  archive was rescued by stripping the 532-byte prefix (`gcloud storage cat -r 532- | cp`), with the
+  corrupt original kept as `palworld-lpc.corrupt-2026-07-09`. Fixed threefold in `compute-gce`:
+  a **warm-up ssh** (`--command true`) before every streaming spawn absorbs keygen/propagation chatter
+  in a child whose stdout is nobody's data; **`exitOk` pre-handles its rejection** so a dying child
+  can never crash the process ahead of its cleanup; and exports are wrapped in a **tar-head guard**
+  (`tar-guard.ts`) that refuses to hand out a stream whose first block lacks the `ustar` magic — a
+  corrupted export now fails loudly BEFORE the archive is written and the disk destroyed, never
+  silently. Why no prior run caught it: every earlier export ran from an operator machine whose
+  `~/.ssh/google_compute_engine` already existed; only a fresh serverless instance meets keygen.
+  **Outcome (same day):** the repaired archive woke on `discord:16` and the world was verified
+  intact in-game — Scenario A is now closed end-to-end (unattended rest → hibernate → wake →
+  world intact). The warm-up proved itself live during that wake: keygen ran again on the fresh
+  instance and its chatter fell in the throwaway child. Recorded follow-ups from the incident:
+  (1) **in-flight operation latch** in the front door — during the wake's import window the raw
+  compute state reads TERMINATED, so `/bonfire status` said "Resting: run light to relight",
+  advice that would power the VM on mid-import (a real race, not just wording); status/light
+  must consult the in-process operation first (the domain word for it exists: KINDLING).
+  (2) **lazy-init of the front door** so the Ed25519 ack path listens before the GCP SDKs load —
+  the full fix for Discord's 3s deadline vs the ~5s cold start (startup_cpu_boost, applied, only
+  narrows it). (3) transitional-state wording (`unknown address` → an honest "in transition").
+  All three were designed and realized the same day as **ADR 0016** (operations gate in
+  `comms-discord`, lazy composition in `palworld-discord-gce`).
