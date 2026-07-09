@@ -112,7 +112,8 @@ motivates cross-project deployments.
   which modules compose this deployment and where its state lives); each root's `.terraform.lock.hcl`
   (reproducible provider versions); a `terraform.tfvars.example` per deployment documenting the shape.
 - **Ignored:** each deployment's real `terraform.tfvars` — it carries secrets (`admin_password`, the
-  Discord webhook URL), so the Secret Manager follow-up recorded in ADR 0013-era work still stands;
+  Discord webhook URL). Local gitignored tfvars is the **accepted end state**, not an interim one:
+  the Secret Manager follow-up was closed as won't-do (ADR 0014 amendment, 2026-07-09);
   `.terraform/` directories; local state and plan files.
 
 ## Alternatives considered

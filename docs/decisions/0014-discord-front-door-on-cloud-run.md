@@ -115,7 +115,30 @@ mode. Not resolved here.
   with the watchdog's Dockerfile pattern (gcloud CLI inside).
 - Terraform increment 3: the service (public invoker, instance-based billing, max 1), its runtime SA
   (compute admin + `actAs` the VM SA for provision + saves write + heartbeat read). Discord secrets
-  ride as env for now (they live in the access-controlled state bucket); Secret Manager is the
-  recorded follow-up.
+  ride as env (they live in the access-controlled state bucket); Secret Manager was considered and
+  rejected — see the 2026-07-09 amendment below.
 - Registering the Discord application's interactions endpoint URL (Dev Portal) and the slash commands
   is operator work in the batched cloud run's runbook.
+
+## Amendment (2026-07-09) — the Secret Manager follow-up is closed as won't-do
+
+The follow-up this ADR recorded ("Discord secrets ride as env for now; Secret Manager is the
+recorded follow-up") is **deliberately not implemented**. Secrets stay in each deployment's local,
+gitignored `terraform.tfvars` (ADR 0015 D6) and reach the services as env vars via Terraform.
+
+Why Secret Manager buys ~nothing here:
+
+1. **It would not move the actual security boundary.** Terraform would read the secrets as data
+   sources, so they would land in **plaintext in the tfstate anyway** — the boundary is, and would
+   remain, access control on the state bucket. Getting real value out of Secret Manager requires the
+   *services* to read secrets at runtime (bypassing Terraform), a refactor with no payoff at this
+   project's threat level.
+2. **The secrets are low-value and regenerable in minutes.** `admin_password` is a game-server admin
+   password (rotate it); the webhook URL is recreated from the Discord channel settings. The blast
+   radius of a leak is "someone can admin a Palworld server", not credentials to the platform.
+3. **Single operator.** The tfvars files live on one operator's machine; there is no secret-sharing
+   problem for a manager to solve.
+
+**Review triggers** (any of these reopens the decision): a second human operator needs to run
+applies; a secret of real value enters the platform (e.g. a paid-API key); or a service starts
+reading secrets at runtime for unrelated reasons, making the plaintext-in-state argument moot.

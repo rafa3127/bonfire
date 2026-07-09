@@ -60,7 +60,7 @@ The cloud DoD mirrors the local proof, with the cloud semantics of ADR 0014:
   heartbeat-served status, both permission gates, and the D6 announcement from a scale-to-zero host.
 - **Does not prove:** multi-channel/multi-game routing (single-entry by design); behaviour when Cloud
   Run reaps the idle instance mid-readiness-watch (best-effort by design — note it if observed);
-  Secret Manager (env-based secrets are the recorded follow-up).
+  Secret Manager (env-based secrets are the accepted end state — ADR 0014 amendment, 2026-07-09).
 
 ## Defects found
 
