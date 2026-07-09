@@ -155,6 +155,12 @@ resource "google_cloud_run_v2_service" "discord" {
           memory = "512Mi" # wake/hibernate STREAM the tar; nothing buffers a world in memory
         }
         cpu_idle = false # ADR 0014 D3: keep the CPU after the ack so the deferred work is not throttled
+        # Discord's 3s interaction deadline races the cold start (scale-to-zero holds the POST while
+        # the container boots — the SDK import chain alone eats ~3s at 1 vCPU, so the first command
+        # after idle dies as "did not respond" and only warms the instance). Boosted CPU during
+        # startup roughly halves the boot; the full fix (lazy-loading the SDKs so listen precedes
+        # them) is a recorded follow-up.
+        startup_cpu_boost = true
       }
     }
   }
