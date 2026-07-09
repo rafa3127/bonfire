@@ -6,9 +6,9 @@
 | **1** | **Local vertical slice**: `core` + 3 real adapters + CLI + auto-rest against Palworld in local Docker | No | ✅ Done (auto-rest verified E2E; 100% coverage gate wired) |
 | **2** | Harden the domain: timeouts, escalation to forced power-off, failure handling | No | ✅ Done (unreachable grace + shell resilience; forced-kill verified vs real Docker) |
 | **2.5** | Decoupled persistence (local): `ArchivePort` + `LocalArchive` + `ComputePort.{destroy,exportState,importState}` + `hibernate`/`wake` use-cases + CLI — all local, no cloud | No | ✅ Done (round-trip verified vs real Docker; gate 100%) |
-| 3 | Cloud — compute **and** archive: `compute-gce` + `archive-gcs` + control plane on Cloud Run + HTTP trigger | GCP | Pending |
-| 4 | `comms-discord` (slash commands kindle/rest/status) | — | Pending |
-| 5 | IaC (Terraform or Pulumi-TS, decided here) + Cloud Scheduler watchdog | GCP | Pending |
+| 3 | Cloud — compute **and** archive: `compute-gce` + `archive-gcs` + control plane on Cloud Run + HTTP trigger | GCP | ✅ Done (live cloud round-trip verified; crossplay/Game-Pass join confirmed 2026-07-08) |
+| 4 | `comms-discord` (slash commands kindle/rest/status) | — | ✅ Done (live E2E from Discord on Cloud Run: light/status/who/hibernate/wake — ADR 0014) |
+| 5 | IaC (Terraform or Pulumi-TS, decided here) + Cloud Scheduler watchdog | GCP | ✅ Done (Terraform ADR 0013/0015; unattended auto-hibernate verified live 2026-07-09; Scenario B backstop test still pending — see hito-5 runbook) |
 | 6 | 2nd game (**to be defined**) to *prove* the abstraction is real | — | Pending |
 
 ## Milestone 0 — Scaffolding + docs
