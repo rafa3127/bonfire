@@ -38,6 +38,12 @@ const EnvSchema = z.object({
   // SERVER_PASSWORD: a community-listed server without one is open to anyone browsing the list.
   COMMUNITY: z.enum(['true', 'false']).default('true'),
   SERVER_PASSWORD: z.string().optional(),
+  // Global Palbox (the image maps these to bAllowGlobalPalboxImport/Export): players move pals
+  // between servers through their per-player global box. The game defaults both OFF; Bonfire
+  // defaults both ON — its deployments are friends-group servers that want exactly this. Both
+  // directions together on purpose: import alone cannot receive what no server let anyone export.
+  ALLOW_GLOBAL_PALBOX_IMPORT: z.enum(['true', 'false']).default('true'),
+  ALLOW_GLOBAL_PALBOX_EXPORT: z.enum(['true', 'false']).default('true'),
   IMAGE: z.string().default('thijsvanloef/palworld-server-docker:latest'),
   INSTANCE_NAME: z.string().default('palworld'), // GCE VM name + the archive id
   PLAYERS: z.coerce.number().int().positive().default(16),
@@ -99,6 +105,8 @@ export function loadConfig(env: Record<string, string | undefined>): AppConfig {
       PLAYERS: String(e.PLAYERS),
       COMMUNITY: e.COMMUNITY,
       ...(e.SERVER_PASSWORD !== undefined ? { SERVER_PASSWORD: e.SERVER_PASSWORD } : {}),
+      ALLOW_GLOBAL_PALBOX_IMPORT: e.ALLOW_GLOBAL_PALBOX_IMPORT,
+      ALLOW_GLOBAL_PALBOX_EXPORT: e.ALLOW_GLOBAL_PALBOX_EXPORT,
       RCON_ENABLED: 'true',
       RCON_PORT: String(e.RCON_PORT),
       REST_API_ENABLED: 'true',

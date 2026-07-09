@@ -49,6 +49,15 @@ describe('loadConfig (discord-gce)', () => {
     expect(loadConfig({ ...required, COMMUNITY: 'false' }).spec.env['COMMUNITY']).toBe('false');
   });
 
+  it('enables the Global Palbox in both directions by default (import needs export somewhere), overridable', () => {
+    const config = loadConfig(required);
+    expect(config.spec.env['ALLOW_GLOBAL_PALBOX_IMPORT']).toBe('true');
+    expect(config.spec.env['ALLOW_GLOBAL_PALBOX_EXPORT']).toBe('true');
+    expect(
+      loadConfig({ ...required, ALLOW_GLOBAL_PALBOX_EXPORT: 'false' }).spec.env['ALLOW_GLOBAL_PALBOX_EXPORT'],
+    ).toBe('false');
+  });
+
   it('ALWAYS wires the heartbeat into the agent sidecar env (this host cannot serve /status without it)', () => {
     const config = loadConfig(required);
     expect(config.compute.agentEnv).toMatchObject({

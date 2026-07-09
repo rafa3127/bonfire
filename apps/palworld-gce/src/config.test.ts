@@ -30,6 +30,12 @@ describe('loadConfig (gce)', () => {
     expect(config.spec.env).toMatchObject({ ADMIN_PASSWORD: 'secret', REST_API_ENABLED: 'true', COMMUNITY: 'true' });
     expect(config.spec.env['SERVER_PASSWORD']).toBeUndefined();
     expect(loadConfig({ ...required, SERVER_PASSWORD: 'shhh' }).spec.env['SERVER_PASSWORD']).toBe('shhh');
+    // Global Palbox: Bonfire defaults BOTH directions on (the game defaults them off), overridable.
+    expect(config.spec.env['ALLOW_GLOBAL_PALBOX_IMPORT']).toBe('true');
+    expect(config.spec.env['ALLOW_GLOBAL_PALBOX_EXPORT']).toBe('true');
+    expect(
+      loadConfig({ ...required, ALLOW_GLOBAL_PALBOX_IMPORT: 'false' }).spec.env['ALLOW_GLOBAL_PALBOX_IMPORT'],
+    ).toBe('false');
     expect(config.game).toEqual({ restPort: 8212, adminPassword: 'secret' });
     expect(config.session.defaultGraceSeconds).toBe(30);
   });
