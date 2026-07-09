@@ -22,6 +22,9 @@ export type { CommandIntent, CommandTier, ParsedCommand, DiscordInteraction } fr
 export { CommandHandler } from './command-handler.js';
 export type { CommandHandlerPorts, CommandHandlerConfig } from './command-handler.js';
 
+export { InMemoryOperationsGate } from './operations.js';
+export type { OperationsGate, OperationKind, InFlightOperation } from './operations.js';
+
 export { ALL_COMMANDS, GAMER_COMMAND, ADMIN_COMMAND, ADMIN_PERMISSION } from './commands.js';
 export type { SlashCommand, SlashSubcommand } from './commands.js';
 

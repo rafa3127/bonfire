@@ -10,12 +10,12 @@ import type {
   ComputeHandle,
   ComputePort,
   ComputeSpec,
-  ComputeState,
   GameServerPort,
 } from '@bonfire/core';
 import type { Heartbeat, HeartbeatReader } from '@bonfire/heartbeat';
 import { helpText } from './help.js';
 import type { ParsedCommand } from './parse.js';
+import type { InFlightOperation, OperationKind, OperationsGate } from './operations.js';
 
 export interface CommandHandlerPorts {
   readonly compute: ComputePort;
@@ -24,6 +24,10 @@ export interface CommandHandlerPorts {
   readonly heartbeat: HeartbeatReader; // player status while the game REST stays firewalled (D5.1)
   readonly reply: (message: string) => Promise<void>; // the request/response answer to the operator
   readonly clock?: () => Date; // for heartbeat freshness; injectable for tests, defaults to wall clock
+  // In-flight saga visibility (ADR 0016 D1): a wake/hibernate drives the VM through raw states that
+  // mislead when read in isolation, so light/status/who consult this BEFORE trusting a compute
+  // snapshot, and the handler brackets its own long orchestrations. Absent = raw-snapshot behavior.
+  readonly operations?: OperationsGate;
 }
 
 export interface CommandHandlerConfig {
@@ -116,10 +120,24 @@ export class CommandHandler {
   // Resolves true when a boot is plausibly in progress afterwards (the host's cue to watch for
   // readiness); false when light declined and started nothing.
   private async light(): Promise<boolean> {
+    const op = this.inFlight();
+    if (op !== null) {
+      if (op.kind === 'wake') {
+        await this.ports.reply(this.kindlingMessage(op));
+        return true; // a boot IS in progress; the host's watcher gate dedupes
+      }
+      // Relighting mid-archive is the disk-detach race from the other side — decline plainly.
+      await this.ports.reply('🌌 The bonfire is being archived right now — try again once it finishes.');
+      return false;
+    }
     const state = await this.ports.compute.getState(this.currentHandle);
     switch (state.tag) {
       case 'Running':
-        await this.ports.reply(`🔥 Already lit at \`${addressOf(state)}\`.`);
+        await this.ports.reply(
+          state.address === undefined
+            ? '🔥 Already lit — the VM is in transition, its address will follow shortly.'
+            : `🔥 Already lit at \`${state.address}\`.`,
+        );
         return true; // the game may still be booting inside — a watcher resolves it either way
       case 'Starting':
         await this.ports.reply('🔥 The bonfire is already being lit…');
@@ -139,7 +157,9 @@ export class CommandHandler {
           );
           return false;
         }
-        await wake(this.hibernationPorts('unused'), { spec: this.config.spec }, { archiveId: this.config.archiveId });
+        await this.guarded('wake', () =>
+          wake(this.hibernationPorts('unused'), { spec: this.config.spec }, { archiveId: this.config.archiveId }),
+        );
         await this.announceLit();
         return true;
       }
@@ -154,11 +174,23 @@ export class CommandHandler {
 
   // The VM being up and the game being joinable are DIFFERENT facts; conflating them made every
   // message a guessing game for the operator (found live). status reports both layers explicitly.
+  // During a saga the compute snapshot is noise, not signal (a mid-wake VM reads TERMINATED and the
+  // old reply — "Resting: light to relight" — invited powering it on mid-import), so the in-flight
+  // gate answers first (ADR 0016 D1).
   private async status(): Promise<void> {
+    const op = this.inFlight();
+    if (op !== null) {
+      return this.ports.reply(op.kind === 'wake' ? this.kindlingMessage(op) : this.archivingMessage(op));
+    }
     const state = await this.ports.compute.getState(this.currentHandle);
     switch (state.tag) {
       case 'Running': {
-        const address = addressOf(state);
+        // A Running snapshot without an address is a TRANSITION (powering on before the NAT IP
+        // lands, or STOPPING folded into Running — ADR 0008 D4), never "up at `unknown address`".
+        if (state.address === undefined) {
+          return this.ports.reply('🌋 The VM is in transition (powering on or off) — no address right now. Check again shortly.');
+        }
+        const address = state.address;
         const signal = await this.gameSignal();
         switch (signal.kind) {
           case 'none':
@@ -197,6 +229,14 @@ export class CommandHandler {
   }
 
   private async who(): Promise<void> {
+    const op = this.inFlight();
+    if (op !== null) {
+      return this.ports.reply(
+        op.kind === 'wake'
+          ? '🔥 Kindling — the world is still being restored; nobody is around yet.'
+          : '🌌 Archiving — the world is being put into cold storage; nobody is around.',
+      );
+    }
     const state = await this.ports.compute.getState(this.currentHandle);
     if (state.tag === 'Stopped') return this.ports.reply('💤 The bonfire is resting — nobody is around.');
     if (state.tag === 'Absent') return this.ports.reply('🌑 The bonfire is dark — nobody is around.');
@@ -252,7 +292,9 @@ export class CommandHandler {
   }
 
   private async wakeUp(): Promise<void> {
-    const ctx = await wake(this.hibernationPorts('unused'), { spec: this.config.spec }, { archiveId: this.config.archiveId });
+    const ctx = await this.guarded('wake', () =>
+      wake(this.hibernationPorts('unused'), { spec: this.config.spec }, { archiveId: this.config.archiveId }),
+    );
     return this.announceLit(ctx.handle);
   }
 
@@ -272,10 +314,13 @@ export class CommandHandler {
     if (state.tag !== 'Running' || state.address === undefined) {
       return this.ports.reply('⚠️ The bonfire must be lit (with an address) to hibernate it gracefully.');
     }
-    await hibernate(
-      this.hibernationPorts(hostOf(state.address)),
-      { spec: this.config.spec, handle: this.currentHandle },
-      { archiveId: this.config.archiveId, graceSeconds: this.config.graceSeconds },
+    const host = hostOf(state.address);
+    await this.guarded('hibernate', () =>
+      hibernate(
+        this.hibernationPorts(host),
+        { spec: this.config.spec, handle: this.currentHandle },
+        { archiveId: this.config.archiveId, graceSeconds: this.config.graceSeconds },
+      ),
     );
     return this.ports.reply(`🌌 Hibernated to \`${this.config.archiveId}\`; VM + disk destroyed.`);
   }
@@ -288,10 +333,12 @@ export class CommandHandler {
     if (state.tag === 'Absent') {
       return this.ports.reply('🌑 Already dark — nothing to hibernate.');
     }
-    await coldStore(
-      { compute: this.ports.compute, archive: this.ports.archive },
-      { spec: this.config.spec, handle: this.currentHandle },
-      { archiveId: this.config.archiveId },
+    await this.guarded('hibernate', () =>
+      coldStore(
+        { compute: this.ports.compute, archive: this.ports.archive },
+        { spec: this.config.spec, handle: this.currentHandle },
+        { archiveId: this.config.archiveId },
+      ),
     );
     return this.ports.reply(
       `🌌 Hibernated to \`${this.config.archiveId}\` (cold: powered off trusting the autosave); VM + disk destroyed.`,
@@ -321,10 +368,35 @@ export class CommandHandler {
   private hibernationPorts(host: string): { compute: ComputePort; game: GameServerPort; archive: ArchivePort } {
     return { compute: this.ports.compute, game: this.ports.gameAt(host), archive: this.ports.archive };
   }
-}
 
-function addressOf(state: Extract<ComputeState, { tag: 'Running' }>): string {
-  return state.address ?? 'unknown address';
+  // --- in-flight saga plumbing (ADR 0016 D1) ---
+
+  private inFlight(): InFlightOperation | null {
+    return this.ports.operations?.current() ?? null;
+  }
+
+  private now(): Date {
+    return this.ports.clock?.() ?? /* v8 ignore next */ new Date();
+  }
+
+  // Bracket a long orchestration so light/status/who can answer the truth while it runs. `finally`
+  // so a failed saga never leaves a stale latch (the failure reply itself comes from handle()).
+  private async guarded<T>(kind: OperationKind, run: () => Promise<T>): Promise<T> {
+    this.ports.operations?.begin(kind, this.now());
+    try {
+      return await run();
+    } finally {
+      this.ports.operations?.end();
+    }
+  }
+
+  private kindlingMessage(op: InFlightOperation): string {
+    return `🔥 Kindling — the world is being restored from the archive (~${minutes(this.now().getTime() - op.startedAt.getTime())} min in). The address arrives with the ready announcement.`;
+  }
+
+  private archivingMessage(op: InFlightOperation): string {
+    return `🌌 Archiving — the world is being exported to cold storage (~${minutes(this.now().getTime() - op.startedAt.getTime())} min in).`;
+  }
 }
 
 // Strip the port off an `ip:port` address to get the host the REST client connects to. `indexOf`

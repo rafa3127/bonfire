@@ -8,6 +8,7 @@ import type {
 } from '@bonfire/core';
 import { FakeArchive, FakeGameServer } from '@bonfire/test-support';
 import { CommandHandler, type CommandHandlerPorts } from './command-handler.js';
+import { InMemoryOperationsGate, type OperationsGate } from './operations.js';
 import { helpText } from './help.js';
 import type { Heartbeat, HeartbeatRecord, HeartbeatReader } from '@bonfire/heartbeat';
 import type { CommandIntent, CommandTier } from './parse.js';
@@ -92,6 +93,7 @@ function setup(
     hibernateMode?: 'graceful' | 'cold';
     clock?: () => Date;
     specEnv?: Record<string, string>;
+    operations?: OperationsGate;
   } = {},
 ) {
   const replies: string[] = [];
@@ -109,6 +111,7 @@ function setup(
     },
     // Freshness is age-based; pinning the clock to the fake's default publishedAt makes beats fresh.
     clock: extras.clock ?? (() => new Date(0)),
+    ...(extras.operations !== undefined ? { operations: extras.operations } : {}),
   };
   const handler = new CommandHandler(ports, {
     spec: extras.specEnv === undefined ? SPEC : { ...SPEC, env: extras.specEnv },
@@ -173,10 +176,10 @@ describe('CommandHandler — light (gamer)', () => {
     expect(replies[0]).toBe('🔥 Already lit at `1.2.3.4:8211`.');
   });
 
-  it('falls back to "unknown address" when running without an address', async () => {
+  it('reports a transition (never "unknown address") when running without an address', async () => {
     const { handler, replies } = setup(new StubCompute({ tag: 'Running', health: 'healthy' }));
     await handler.handle(gamer('Light'), { authorized: false });
-    expect(replies[0]).toBe('🔥 Already lit at `unknown address`.');
+    expect(replies[0]).toBe('🔥 Already lit — the VM is in transition, its address will follow shortly.');
   });
 
   it('says it is already being lit when starting', async () => {
@@ -457,5 +460,116 @@ describe('CommandHandler — error handling', () => {
     const { handler, replies } = setup(compute);
     await handler.handle(gamer('Status'), { authorized: false });
     expect(replies[0]).toBe('⚠️ `Status` failed: kaboom');
+  });
+});
+
+// Source of truth: ADR 0016 D1/D2 — during a wake/hibernate the compute snapshot misleads (a
+// mid-import VM reads Stopped: the old status said "Resting: light to relight", advice that powers
+// the VM on WITHOUT its data disk), so the gate answers first and light is race-proof.
+describe('CommandHandler — in-flight operations gate (ADR 0016)', () => {
+  function gateAt(kind: 'wake' | 'hibernate'): InMemoryOperationsGate {
+    const gate = new InMemoryOperationsGate();
+    gate.begin(kind, new Date(0));
+    return gate;
+  }
+
+  it('status during a wake reports Kindling with elapsed minutes, never the raw snapshot', async () => {
+    const compute = new StubCompute({ tag: 'Stopped' }); // the misleading mid-import snapshot
+    const { handler, replies } = setup(compute, { operations: gateAt('wake'), clock: () => new Date(120_000) });
+    await handler.handle(gamer('Status'), { authorized: false });
+    expect(replies[0]).toBe(
+      '🔥 Kindling — the world is being restored from the archive (~2 min in). The address arrives with the ready announcement.',
+    );
+  });
+
+  it('status during a hibernate reports Archiving', async () => {
+    const { handler, replies } = setup(new StubCompute(RUNNING), {
+      operations: gateAt('hibernate'),
+      clock: () => new Date(60_000),
+    });
+    await handler.handle(gamer('Status'), { authorized: false });
+    expect(replies[0]).toBe('🌌 Archiving — the world is being exported to cold storage (~1 min in).');
+  });
+
+  it('light during a wake answers already-kindling and powers NOTHING on (the mid-import race)', async () => {
+    const compute = new StubCompute({ tag: 'Stopped' }); // mid-import: powering on here loses the disk
+    const { handler, replies } = setup(compute, { operations: gateAt('wake'), clock: () => new Date(0) });
+    const started = await handler.handle(gamer('Light'), { authorized: false });
+    expect(compute.powerOns).toBe(0);
+    expect(started).toBe(true); // a boot IS in progress — the host's watcher cue stays truthful
+    expect(replies[0]).toMatch(/Kindling — the world is being restored/);
+  });
+
+  it('light during a hibernate is declined and starts nothing', async () => {
+    const compute = new StubCompute({ tag: 'Stopped' });
+    const { handler, replies } = setup(compute, { operations: gateAt('hibernate') });
+    const started = await handler.handle(gamer('Light'), { authorized: false });
+    expect(compute.powerOns).toBe(0);
+    expect(started).toBe(false);
+    expect(replies[0]).toBe('🌌 The bonfire is being archived right now — try again once it finishes.');
+  });
+
+  it('who during a wake says Kindling; during a hibernate says Archiving', async () => {
+    const wakeSide = setup(new StubCompute(RUNNING), { operations: gateAt('wake') });
+    await wakeSide.handler.handle(gamer('Who'), { authorized: false });
+    expect(wakeSide.replies[0]).toBe('🔥 Kindling — the world is still being restored; nobody is around yet.');
+
+    const hibSide = setup(new StubCompute(RUNNING), { operations: gateAt('hibernate') });
+    await hibSide.handler.handle(gamer('Who'), { authorized: false });
+    expect(hibSide.replies[0]).toBe('🌌 Archiving — the world is being put into cold storage; nobody is around.');
+  });
+
+  it('a light-wake brackets the gate: in-flight while the world restores, cleared after', async () => {
+    const gate = new InMemoryOperationsGate();
+    const archive = new FakeArchive();
+    await archive.save('palworld', (async function* () {
+      yield new Uint8Array([9]);
+    })());
+    const compute = new StubCompute({ tag: 'Absent' });
+    let seenDuringImport: string | undefined;
+    compute.importState = () => {
+      seenDuringImport = gate.current()?.kind;
+      return Promise.resolve();
+    };
+    const { handler } = setup(compute, { archive, operations: gate });
+    await handler.handle(gamer('Light'), { authorized: false });
+    expect(seenDuringImport).toBe('wake'); // visible to concurrent commands mid-saga
+    expect(gate.current()).toBeNull(); // and cleared once the saga completes
+  });
+
+  it('a FAILED saga clears the gate (finally), so no stale latch survives', async () => {
+    const gate = new InMemoryOperationsGate();
+    const compute = new StubCompute({ tag: 'Absent' });
+    const { handler, replies } = setup(compute, { operations: gate }); // empty archive: wake will throw
+    await handler.handle(admin('Wake'), { authorized: true });
+    expect(replies[0]).toMatch(/`Wake` failed/);
+    expect(gate.current()).toBeNull();
+  });
+
+  it('cold hibernate brackets the gate too', async () => {
+    const gate = new InMemoryOperationsGate();
+    const compute = new StubCompute(RUNNING);
+    const { handler } = setup(compute, { hibernateMode: 'cold', operations: gate });
+    await handler.handle(admin('Hibernate'), { authorized: true });
+    expect(gate.current()).toBeNull();
+    expect(compute.destroys).toBe(1);
+  });
+
+  it('graceful hibernate brackets the gate too', async () => {
+    const gate = new InMemoryOperationsGate();
+    const compute = new StubCompute(RUNNING);
+    const { handler, archive } = setup(compute, { operations: gate });
+    await handler.handle(admin('Hibernate'), { authorized: true });
+    expect(gate.current()).toBeNull();
+    expect(archive.calls.save).toContain('palworld');
+  });
+
+  // D2: transitional compute states are worded as transitions — `unknown address` is gone.
+  it('status reports a transition when Running carries no address (no gate involved)', async () => {
+    const { handler, replies } = setup(new StubCompute({ tag: 'Running', health: 'unhealthy' }));
+    await handler.handle(gamer('Status'), { authorized: false });
+    expect(replies[0]).toBe(
+      '🌋 The VM is in transition (powering on or off) — no address right now. Check again shortly.',
+    );
   });
 });
