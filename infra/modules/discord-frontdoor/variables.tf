@@ -43,7 +43,7 @@ variable "discord_app_id" {
 }
 
 variable "discord_channel_webhook_url" {
-  description = "Channel webhook URL for out-of-band announcements (the D6 'ready to join'). Null disables announcements."
+  description = "Channel webhook URL for the 'ready to join' announcement — forwarded to the in-VM agent, which posts it on its first LIT (ADR 0018 D1). Null disables announcements."
   type        = string
   default     = null
   sensitive   = true # the token in the URL lets anyone post to the channel
@@ -84,6 +84,12 @@ variable "agent_image" {
   description = "In-VM idle-watch agent image (ADR 0011). Null provisions game-only VMs (no auto-rest) — set it for the real platform."
   type        = string
   default     = null
+}
+
+variable "game_port" {
+  description = "The game's public UDP join port (GAME_PORT env). Flows through agentEnv to the in-VM agent, whose ready announcement advertises <external IP>:<this port> (ADR 0018 D1). Must match the app's spec default unless overridden there too."
+  type        = number
+  default     = 8211
 }
 
 variable "game_network_tag" {

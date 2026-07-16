@@ -5,16 +5,20 @@
 // here (ADR 0014 D4): the game REST is firewalled and the in-VM agent takes no commands, so archiving
 // trusts the autosave. No domain logic lives here; only wiring.
 //
+// Request-shaped (ADR 0018): readiness is announced by the in-VM agent on its own first LIT (D1 — the
+// channel webhook URL only flows through agentEnv now, this host posts nothing out-of-band), and the
+// deferred command work leaves as a fire-and-forget POST to our own /work (D2), so request-based
+// billing (D3) charges the minutes a use-case actually runs instead of hours of warm instance.
+//
 // Import discipline (ADR 0016 D3): Discord's 3s ack deadline races the scale-to-zero cold start, and
 // statically importing the GCP SDKs dominated that boot (~3s of ~5s at 1 vCPU) — so ONLY the ack
 // path loads statically (config, Ed25519, the HTTP server; all light) and the adapter composition
-// loads behind a memoized dynamic import on the first command, after the DEFERRED ack, inside
-// Discord's 15-minute follow-up window.
+// loads behind a memoized dynamic import on the first /work request, which has no Discord deadline.
+// google-auth-library follows the same discipline: it is only ever needed by /work.
 
 import { pino } from 'pino';
 import {
   CommandHandler,
-  DiscordNotifier,
   InMemoryOperationsGate,
   publicKeyFromHex,
   type ParsedCommand,
@@ -24,19 +28,15 @@ import type { HeartbeatReader } from '@bonfire/heartbeat';
 import { loadConfig } from './config.js';
 import { editOriginal } from './followup.js';
 import { createDiscordServer } from './server.js';
-import { watchReadiness } from './ready-watch.js';
+import { createWorkAuthorizer, createWorkDispatcher, type IdTokenVerifier } from './work.js';
 
 const config = loadConfig(process.env);
 const log = pino({ level: process.env['LOG_LEVEL'] ?? 'info' });
 
 // One gate for the process lifetime (ADR 0016 D1): the saga a command starts must be visible to
-// every LATER command on this instance, so it cannot live inside the per-command handler.
+// every LATER command on this instance. The ADR 0018 D2 split does not disturb it — max-instances
+// stays 1, so the ack request and the /work request it fires land on this same process.
 const operations = new InMemoryOperationsGate();
-
-const notifier =
-  config.discord.channelWebhookUrl === undefined
-    ? undefined
-    : new DiscordNotifier({ webhookUrl: config.discord.channelWebhookUrl });
 
 interface Composition {
   readonly compute: ComputePort;
@@ -69,28 +69,6 @@ function composition(): Promise<Composition> {
   })());
 }
 
-// Intents that (may) start a boot — their eventual readiness goes out-of-band via the channel
-// webhook (ADR 0012 D6), watched in-process (the instance keeps its CPU — ADR 0014 D3).
-const BOOT_INTENTS = new Set(['Light', 'Kindle', 'Wake']);
-
-// Readiness = the agent-published heartbeat says online (ADR 0012 D5.1) — the ONLY signal reachable
-// from outside the VM: the game REST is firewalled to loopback, so probing it from here is blind by
-// construction (found live: it "timed out" against a healthy server). FRESH heartbeats only: a stale
-// object from the PREVIOUS server said online:true, satisfied the watcher's first probe, and
-// silenced every readiness announcement (also found live — the publisher writes every ~30s, so
-// anything older than a few misses is a ghost).
-const HEARTBEAT_FRESH_MS = 90_000;
-const gameUp = async (): Promise<boolean> => {
-  const { heartbeat } = await composition();
-  const record = await heartbeat.read(config.spec.name);
-  if (record === null || !record.heartbeat.online) return false;
-  return Date.now() - record.publishedAt.getTime() < HEARTBEAT_FRESH_MS;
-};
-
-// One watcher at a time: boot intents can arrive back-to-back (retries, several players), and
-// stacked watchers post duplicate/misleading outcomes (found live).
-let watchInFlight = false;
-
 async function handleCommand(
   parsed: ParsedCommand,
   ctx: { authorized: boolean },
@@ -106,34 +84,42 @@ async function handleCommand(
       hibernateMode: 'cold', // ADR 0014 D4
     },
   );
-  // `started` gates the watcher: a failed/declined boot intent started nothing worth watching.
-  const started = await handler.handle(parsed, ctx);
-
-  if (started && notifier !== undefined && BOOT_INTENTS.has(parsed.intent.tag) && !watchInFlight) {
-    watchInFlight = true;
-    log.info(`watching game readiness after ${parsed.intent.tag}`);
-    void watchReadiness(
-      { compute, isReady: gameUp, post: (content) => notifier.post(content) },
-      { id: config.spec.name },
-      { addressWaitMs: config.addressWaitMs, ...config.readiness },
-    )
-      .catch((err: unknown) => log.error({ err }, 'readiness announce failed'))
-      .finally(() => {
-        watchInFlight = false;
-      });
-  }
+  await handler.handle(parsed, ctx);
 }
+
+// The work leg (ADR 0018 D2), wired only in the cloud (SELF_URL + WORK_INVOKER_SA set). The OIDC
+// verifier loads lazily with the same ADR 0016 D3 discipline as the SDKs: /work's caller is
+// ourselves, with no 3s deadline, so google-auth-library must not weigh on the ack path's boot.
+let verifierLoading: Promise<IdTokenVerifier> | undefined;
+const lazyVerifier: IdTokenVerifier = {
+  verifyIdToken: (options) => {
+    verifierLoading ??= import('google-auth-library').then((m) => new m.OAuth2Client());
+    return verifierLoading.then((verifier) => verifier.verifyIdToken(options));
+  },
+};
+const work =
+  config.work === undefined
+    ? undefined
+    : {
+        dispatch: createWorkDispatcher({ selfUrl: config.work.selfUrl, log }),
+        authorize: createWorkAuthorizer({
+          verifier: lazyVerifier,
+          audience: config.work.selfUrl,
+          invokerSa: config.work.invokerSa,
+        }),
+      };
 
 const server = createDiscordServer({
   publicKey: publicKeyFromHex(config.discord.publicKeyHex),
   channelId: config.discord.channelId,
   handleCommand,
   editOriginal: editOriginal(config.discord.appId),
+  work,
   log,
 });
 
 server.listen(config.port, () => {
   log.info(
-    `discord front door listening on :${config.port} (project ${config.compute.project}, zone ${config.compute.zone}, instance '${config.spec.name}', announcements ${String(notifier !== undefined)})`,
+    `discord front door listening on :${config.port} (project ${config.compute.project}, zone ${config.compute.zone}, instance '${config.spec.name}', work ${config.work === undefined ? 'in-process' : `self-request -> ${config.work.selfUrl}`})`,
   );
 });

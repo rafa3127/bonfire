@@ -16,7 +16,6 @@ describe('loadConfig (discord-gce)', () => {
     expect(config.discord).toEqual({
       publicKeyHex: 'ab'.repeat(32),
       appId: 'app-id',
-      channelWebhookUrl: undefined,
       channelId: undefined,
     });
     expect(config.compute).toMatchObject({
@@ -35,8 +34,7 @@ describe('loadConfig (discord-gce)', () => {
     expect(config.bucket).toBe('save-bucket');
     expect(config.heartbeat).toEqual({ bucket: 'hb-bucket', prefix: 'heartbeats/' });
     expect(config.game).toEqual({ restPort: 8212, gamePort: 8211, adminPassword: 'secret' });
-    expect(config.addressWaitMs).toBe(900_000);
-    expect(config.readiness).toEqual({ pollIntervalMs: 10_000, timeoutMs: 900_000 });
+    expect(config.work).toBeUndefined(); // no SELF_URL -> the deferred work stays in-process
     expect(config.port).toBe(8080);
   });
 
@@ -67,18 +65,52 @@ describe('loadConfig (discord-gce)', () => {
     });
   });
 
-  it('honours the optional Discord routing + announcement config', () => {
-    const config = loadConfig({
+  it('forwards the ready announcement to the agent env (ADR 0018 D1): GAME_PORT always, webhook when set', () => {
+    const silent = loadConfig(required);
+    expect(silent.compute.agentEnv).toMatchObject({ GAME_PORT: '8211' });
+    expect(silent.compute.agentEnv?.['DISCORD_CHANNEL_WEBHOOK_URL']).toBeUndefined(); // unset -> silent agent
+
+    const announcing = loadConfig({
       ...required,
       DISCORD_CHANNEL_WEBHOOK_URL: 'https://discord.com/api/webhooks/1/t',
+      GAME_PORT: '9000',
+    });
+    expect(announcing.compute.agentEnv).toMatchObject({
+      DISCORD_CHANNEL_WEBHOOK_URL: 'https://discord.com/api/webhooks/1/t',
+      GAME_PORT: '9000',
+    });
+    // The host itself no longer posts announcements — the webhook only exists in the agent env.
+    expect(announcing.discord).not.toHaveProperty('channelWebhookUrl');
+  });
+
+  it('honours the optional Discord routing + platform config', () => {
+    const config = loadConfig({
+      ...required,
       DISCORD_CHANNEL_ID: 'chan-1',
       AGENT_IMAGE: 'repo/agent:1',
       VM_SERVICE_ACCOUNT: 'bonfire-vm@p.iam.gserviceaccount.com',
     });
-    expect(config.discord.channelWebhookUrl).toBe('https://discord.com/api/webhooks/1/t');
     expect(config.discord.channelId).toBe('chan-1');
     expect(config.compute.agentImage).toBe('repo/agent:1');
     expect(config.compute.serviceAccountEmail).toBe('bonfire-vm@p.iam.gserviceaccount.com');
+  });
+
+  it('wires the work leg (ADR 0018 D2) from SELF_URL + WORK_INVOKER_SA, normalizing a trailing slash', () => {
+    const config = loadConfig({
+      ...required,
+      SELF_URL: 'https://bonfire-discord-123.us-east1.run.app/',
+      WORK_INVOKER_SA: 'bonfire-discord@p.iam.gserviceaccount.com',
+    });
+    expect(config.work).toEqual({
+      selfUrl: 'https://bonfire-discord-123.us-east1.run.app',
+      invokerSa: 'bonfire-discord@p.iam.gserviceaccount.com',
+    });
+  });
+
+  it('refuses half a work leg: SELF_URL and WORK_INVOKER_SA only come together', () => {
+    expect(() => loadConfig({ ...required, SELF_URL: 'https://svc.run.app' })).toThrow(/set together/);
+    expect(() => loadConfig({ ...required, WORK_INVOKER_SA: 'sa@p.iam.gserviceaccount.com' })).toThrow(/set together/);
+    expect(() => loadConfig({ ...required, SELF_URL: 'not-a-url', WORK_INVOKER_SA: 'sa@p.iam.gserviceaccount.com' })).toThrow();
   });
 
   it('rejects a boot missing any required target', () => {

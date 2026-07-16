@@ -5,7 +5,16 @@
 #
 # The auth model INVERTS the watchdog's (ADR 0014 D2): Discord cannot present OIDC, so run.invoker is
 # open to allUsers and the app verifies every request's Ed25519 signature against the application
-# public key. There is no invoker SA here — the signature IS the authentication.
+# public key. There is no invoker SA at the IAM layer — the signature IS the authentication. The one
+# other caller is the service itself (ADR 0018 D2): POST /work carries an OIDC id-token minted by the
+# runtime SA below, verified in-app (audience = SELF_URL, email = WORK_INVOKER_SA).
+
+# Cloud Run's deterministic URL (https://<service>-<project-number>.<region>.run.app) needs the
+# project number. SELF_URL is computed this way — instead of reading the service's own status URL —
+# because an env var cannot reference the resource it is declared on (a self-reference cycle).
+data "google_project" "this" {
+  project_id = var.project_id
+}
 
 resource "google_service_account" "discord" {
   account_id   = var.discord_service_account_id
@@ -59,10 +68,12 @@ resource "google_cloud_run_v2_service" "discord" {
       max_instance_count = 1 # one game, one operator surface; no fan-out to coordinate
     }
 
-    # Interactions are answered in <3s (the DEFERRED ack). The minutes-long work — an ignition, a
-    # cold hibernate — rides the instance AFTER the response, which is why cpu_idle=false below
-    # (instance-based billing, ADR 0014 D3): the CPU stays allocated between requests.
-    timeout = "60s"
+    # Interactions are answered in <3s (the DEFERRED ack); the minutes-long work — an ignition, a
+    # wake's ssh import, a cold hibernate — arrives as its OWN self-addressed request (POST /work,
+    # ADR 0018 D2), so the timeout must cover the longest use-case, not the ack. Concurrency stays
+    # at the platform default (80): the ack and the work request it fires must coexist on the single
+    # instance.
+    timeout = "3600s"
 
     containers {
       image = var.discord_image
@@ -148,18 +159,37 @@ resource "google_cloud_run_v2_service" "discord" {
           value = env.value
         }
       }
+      env {
+        # The service's own public URL (ADR 0018 D2): the target of the self-addressed work POST and
+        # the audience of its OIDC token. Deterministic-URL form (see data.google_project above).
+        name  = "SELF_URL"
+        value = "https://${var.service_name}-${data.google_project.this.number}.${var.region}.run.app"
+      }
+      env {
+        # /work only accepts OIDC id-tokens minted by this SA — i.e. by the service itself.
+        name  = "WORK_INVOKER_SA"
+        value = google_service_account.discord.email
+      }
+      env {
+        # The game's public join port. Flows into the agent env-file (ADR 0018 D1): the in-VM agent
+        # announces "ready — join at <external IP>:<this>" on its first LIT.
+        name  = "GAME_PORT"
+        value = tostring(var.game_port)
+      }
 
       resources {
         limits = {
           cpu    = "1"
           memory = "512Mi" # wake/hibernate STREAM the tar; nothing buffers a world in memory
         }
-        cpu_idle = false # ADR 0014 D3: keep the CPU after the ack so the deferred work is not throttled
-        # Discord's 3s interaction deadline races the cold start (scale-to-zero holds the POST while
-        # the container boots — the SDK import chain alone eats ~3s at 1 vCPU, so the first command
-        # after idle dies as "did not respond" and only warms the instance). Boosted CPU during
-        # startup roughly halves the boot; the full fix (lazy-loading the SDKs so listen precedes
-        # them) is a recorded follow-up.
+        # ADR 0018 D3: request-shaped billing. Nothing runs post-response anymore — readiness is
+        # announced by the in-VM agent (D1) and the deferred use-case work arrives as its own /work
+        # request (D2) — so the CPU is billed for the milliseconds of the ack plus the actual minutes
+        # of work, instead of a fully-billed warm instance through every ~15-min idle tail.
+        cpu_idle = true
+        # Discord's 3s interaction deadline still races the cold start (scale-to-zero holds the POST
+        # while the container boots). Lazy SDK composition (ADR 0016 D3) keeps the ack path light and
+        # the boost accelerates what boot remains; both survive the ADR 0018 flip unchanged.
         startup_cpu_boost = true
       }
     }

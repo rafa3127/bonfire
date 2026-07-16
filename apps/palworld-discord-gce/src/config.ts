@@ -1,8 +1,8 @@
 // Env parsing for the cloud Discord front door (ADR 0014). The GCP/spec half mirrors palworld-gce
 // (same slice, different entry point); the Discord half carries the webhook-host essentials: the
 // application public key (Ed25519 verification), the app id (to PATCH the interaction's @original),
-// and the optional channel webhook + channel routing the local proof already had. No bot token here —
-// a webhook host never opens a gateway session (registration has its own script and env).
+// and the optional channel routing the local proof already had. No bot token here — a webhook host
+// never opens a gateway session (registration has its own script and env).
 
 import { z } from 'zod';
 import type { ComputeSpec } from '@bonfire/core';
@@ -11,10 +11,16 @@ const EnvSchema = z.object({
   // Discord application (webhook host).
   DISCORD_PUBLIC_KEY: z.string().min(1, 'DISCORD_PUBLIC_KEY is required'),
   DISCORD_APP_ID: z.string().min(1, 'DISCORD_APP_ID is required'),
-  DISCORD_CHANNEL_WEBHOOK_URL: z.string().url().optional(), // D6 readiness announcements (off when unset)
+  // The ready announcement moved into the in-VM agent (ADR 0018 D1): this host no longer posts to
+  // the channel webhook itself — the URL survives only to be forwarded into agentEnv below.
+  DISCORD_CHANNEL_WEBHOOK_URL: z.string().url().optional(),
   DISCORD_CHANNEL_ID: z.string().optional(), // single-entry channel -> server routing (unset = any channel)
-  READY_POLL_INTERVAL_MS: z.coerce.number().int().positive().default(10_000),
-  READY_TIMEOUT_MS: z.coerce.number().int().positive().default(900_000), // first boot pulls via SteamCMD
+
+  // The self-addressed work leg (ADR 0018 D2): the service's own public URL (POST /work target AND
+  // the OIDC token audience) and the runtime SA email whose tokens /work accepts. Both-or-neither:
+  // unset (local/smoke runs) keeps the deferred work in-process, the pre-0018 shape.
+  SELF_URL: z.string().url().optional(),
+  WORK_INVOKER_SA: z.string().email().optional(),
 
   // GCP target (mirrors palworld-gce so one platform .env feeds both).
   ADMIN_PASSWORD: z.string().min(1, 'ADMIN_PASSWORD is required'),
@@ -70,12 +76,17 @@ const EnvSchema = z.object({
   GRACE_SECONDS: z.coerce.number().int().nonnegative().default(30),
 
   PORT: z.coerce.number().int().positive().default(8080), // Cloud Run injects PORT
+}).superRefine((e, ctx) => {
+  // Half a work leg is a misconfiguration, not a mode: a SELF_URL without the SA to verify against
+  // (or vice versa) would either dispatch into a 404 or gate /work on nothing.
+  if ((e.SELF_URL === undefined) !== (e.WORK_INVOKER_SA === undefined)) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'SELF_URL and WORK_INVOKER_SA must be set together' });
+  }
 });
 
 export interface DiscordHostConnection {
   publicKeyHex: string;
   appId: string;
-  channelWebhookUrl: string | undefined;
   channelId: string | undefined;
 }
 
@@ -99,8 +110,7 @@ export interface AppConfig {
   heartbeat: { bucket: string; prefix: string };
   game: { restPort: number; gamePort: number; adminPassword: string };
   graceSeconds: number;
-  addressWaitMs: number; // how long the readiness watcher waits for the VM's dynamic address
-  readiness: { pollIntervalMs: number; timeoutMs: number };
+  work?: { selfUrl: string; invokerSa: string }; // the self-addressed work leg (ADR 0018 D2); unset = in-process
   port: number;
 }
 
@@ -147,13 +157,20 @@ export function loadConfig(env: Record<string, string | undefined>): AppConfig {
     GRACE_SECONDS: String(e.GRACE_SECONDS),
     HEARTBEAT_BUCKET: e.HEARTBEAT_BUCKET,
     HEARTBEAT_PREFIX: e.HEARTBEAT_PREFIX,
+    // The ready announcement is the agent's now (ADR 0018 D1): it posts "ready to join" on its own
+    // first KINDLING -> LIT, at <external IP from the VM metadata server>:<GAME_PORT>. The webhook
+    // token riding the instance metadata is the ADR's accepted secret surface (same exposure class
+    // as ADMIN_PASSWORD above). GAME_PORT goes unconditionally — it is just the public join port.
+    GAME_PORT: String(e.GAME_PORT),
+    ...(e.DISCORD_CHANNEL_WEBHOOK_URL !== undefined
+      ? { DISCORD_CHANNEL_WEBHOOK_URL: e.DISCORD_CHANNEL_WEBHOOK_URL }
+      : {}),
   };
 
   return {
     discord: {
       publicKeyHex: e.DISCORD_PUBLIC_KEY,
       appId: e.DISCORD_APP_ID,
-      channelWebhookUrl: e.DISCORD_CHANNEL_WEBHOOK_URL,
       channelId: e.DISCORD_CHANNEL_ID,
     },
     spec,
@@ -172,8 +189,11 @@ export function loadConfig(env: Record<string, string | undefined>): AppConfig {
     heartbeat: { bucket: e.HEARTBEAT_BUCKET, prefix: e.HEARTBEAT_PREFIX },
     game: { restPort: e.REST_PORT, gamePort: e.GAME_PORT, adminPassword: e.ADMIN_PASSWORD },
     graceSeconds: e.GRACE_SECONDS,
-    addressWaitMs: e.KINDLE_TIMEOUT_MS,
-    readiness: { pollIntervalMs: e.READY_POLL_INTERVAL_MS, timeoutMs: e.READY_TIMEOUT_MS },
+    // Trailing slash normalized away: the dispatcher builds `${selfUrl}/work` and the token audience
+    // must equal the service URL byte-for-byte.
+    ...(e.SELF_URL !== undefined && e.WORK_INVOKER_SA !== undefined
+      ? { work: { selfUrl: e.SELF_URL.replace(/\/+$/, ''), invokerSa: e.WORK_INVOKER_SA } }
+      : {}),
     port: e.PORT,
   };
 }

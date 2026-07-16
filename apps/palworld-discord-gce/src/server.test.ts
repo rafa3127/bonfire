@@ -7,6 +7,7 @@ import type { AddressInfo } from 'node:net';
 import { describe, expect, it } from 'vitest';
 import { publicKeyFromHex, type ParsedCommand } from '@bonfire/comms-discord';
 import { createDiscordServer, type DiscordServerDeps } from './server.js';
+import type { WorkJob } from './work.js';
 
 const { publicKey, privateKey } = generateKeyPairSync('ed25519');
 function toDiscordHex(key: KeyObject): string {
@@ -170,11 +171,12 @@ describe('createDiscordServer — routing', () => {
     });
   });
 
-  it('serves /health and 404s everything else', async () => {
+  it('serves /health and 404s everything else, including /work when the leg is not wired', async () => {
     await withServer(deps(), async (_post, baseUrl) => {
       expect((await fetch(`${baseUrl}/health`)).status).toBe(200);
       expect((await fetch(`${baseUrl}/interactions`)).status).toBe(404); // GET
       expect((await fetch(`${baseUrl}/other`, { method: 'POST' })).status).toBe(404);
+      expect((await fetch(`${baseUrl}/work`, { method: 'POST' })).status).toBe(404); // local hosts have no work leg
     });
   });
 
@@ -183,6 +185,99 @@ describe('createDiscordServer — routing', () => {
       const huge = '.'.repeat(1_100_000);
       const res = await post(huge, signedHeaders(huge));
       expect(res.status).toBe(413);
+    });
+  });
+});
+
+// ADR 0018 D2: with the work leg wired, the deferred continuation leaves as a self-addressed request
+// instead of riding the interaction request, and POST /work executes it behind the OIDC gate.
+describe('createDiscordServer — the self-addressed work leg (ADR 0018 D2)', () => {
+  const JOB: WorkJob = {
+    parsed: { intent: { tag: 'Light' }, tier: 'gamer' },
+    authorized: true,
+    interactionToken: 'tok-9',
+  };
+
+  // authorize accepts exactly 'Bearer good' (the shape main.ts wires via createWorkAuthorizer).
+  function workDeps(overrides: Partial<DiscordServerDeps> = {}) {
+    const dispatched: WorkJob[] = [];
+    const authHeaders: (string | undefined)[] = [];
+    const d = deps({
+      work: {
+        dispatch: (job) => void dispatched.push(job),
+        authorize: (h) => {
+          authHeaders.push(h);
+          return Promise.resolve(h === 'Bearer good');
+        },
+      },
+      ...overrides,
+    });
+    return { ...d, dispatched, authHeaders };
+  }
+
+  const postWork = (baseUrl: string, body: string, headers: Record<string, string> = {}): Promise<Response> =>
+    fetch(`${baseUrl}/work`, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body });
+
+  it('a command acks DEFERRED and dispatches the job — nothing runs in-process anymore', async () => {
+    const d = workDeps();
+    await withServer(d, async (post) => {
+      const res = await post(COMMAND_BODY);
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({ type: 5 }); // the ack is unchanged
+      await flush();
+      expect(d.dispatched).toEqual([
+        { parsed: { intent: { tag: 'Light' }, tier: 'gamer' }, authorized: true, interactionToken: 'tok-1' },
+      ]);
+      expect(d.ran).toHaveLength(0); // the work belongs to the /work request now
+      expect(d.edits).toEqual([]);
+    });
+  });
+
+  it('POST /work without a valid token is a bodyless 401 and executes nothing', async () => {
+    const d = workDeps();
+    await withServer(d, async (_post, baseUrl) => {
+      const unsigned = await postWork(baseUrl, JSON.stringify(JOB));
+      expect(unsigned.status).toBe(401);
+      expect(await unsigned.text()).toBe('');
+      const forged = await postWork(baseUrl, JSON.stringify(JOB), { authorization: 'Bearer forged' });
+      expect(forged.status).toBe(401);
+      expect(d.authHeaders).toEqual([undefined, 'Bearer forged']);
+      expect(d.ran).toHaveLength(0);
+      expect(d.edits).toEqual([]);
+    });
+  });
+
+  it('POST /work with our own token runs the handler, PATCHes @original, then answers 200', async () => {
+    const d = workDeps();
+    await withServer(d, async (_post, baseUrl) => {
+      const res = await postWork(baseUrl, JSON.stringify(JOB), { authorization: 'Bearer good' });
+      expect(res.status).toBe(200); // sent only after the handler finished — the request IS the work
+      expect(await res.json()).toEqual({ ok: true });
+      expect(d.ran).toHaveLength(1);
+      expect(d.ran[0]).toMatchObject({ parsed: { intent: { tag: 'Light' }, tier: 'gamer' }, authorized: true });
+      expect(d.edits).toEqual([['tok-9', 'outcome ✔']]);
+    });
+  });
+
+  it('POST /work rejects an authorized-but-malformed job with a 400', async () => {
+    const d = workDeps();
+    await withServer(d, async (_post, baseUrl) => {
+      const res = await postWork(baseUrl, JSON.stringify({ nope: true }), { authorization: 'Bearer good' });
+      expect(res.status).toBe(400);
+      expect(d.ran).toHaveLength(0);
+    });
+  });
+
+  it('a handler failure inside /work is logged and answered 500 (the dispatcher only observes)', async () => {
+    const errors: string[] = [];
+    const d = workDeps({
+      handleCommand: () => Promise.reject(new Error('rest failed')),
+      log: { info: (): void => undefined, error: (m: string): void => void errors.push(m) },
+    });
+    await withServer(d, async (_post, baseUrl) => {
+      const res = await postWork(baseUrl, JSON.stringify(JOB), { authorization: 'Bearer good' });
+      expect(res.status).toBe(500);
+      expect(errors[0]).toMatch(/rest failed/);
     });
   });
 });

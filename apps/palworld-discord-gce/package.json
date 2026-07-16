@@ -20,6 +20,7 @@
     "@bonfire/heartbeat": "workspace:*",
     "@bonfire/heartbeat-gcs": "workspace:*",
     "@bonfire/game-palworld": "workspace:*",
+    "google-auth-library": "^9.15.0",
     "pino": "^9.0.0",
     "zod": "^3.23.0"
   }
