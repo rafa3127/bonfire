@@ -7,6 +7,8 @@
 //    lives in @bonfire/heartbeat (shared with the watchdog and the in-VM agent), not here.
 //  - host-side building blocks shared by the gateway (local) and webhook (cloud) hosts: Ed25519
 //    request verification, the D6 readiness watcher, the registration payload (ADR 0014).
+//  - AnnounceOnLit: the in-VM ready announcement (ADR 0018 D1) — a CommunicationPort decorator the
+//    cloud agents wrap around their comms to post "ready to join" on the first KINDLING -> LIT.
 
 export const COMMS_DISCORD_PACKAGE = '@bonfire/comms-discord' as const;
 
@@ -30,7 +32,9 @@ export type { SlashCommand, SlashSubcommand } from './commands.js';
 
 export { publicKeyFromHex, verifyInteraction } from './verify.js';
 export type { SignedRequest } from './verify.js';
-export { announceWhenReady } from './announce-ready.js';
+export { announceWhenReady, readyMessage } from './announce-ready.js';
 export type { ReadinessOptions, ReadinessProbe, Sleep } from './announce-ready.js';
+export { AnnounceOnLit } from './announce-on-lit.js';
+export type { ReadyAnnouncement } from './announce-on-lit.js';
 export { toRegistrationPayload } from './registration.js';
 export type { CommandRegistration } from './registration.js';

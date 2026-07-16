@@ -28,6 +28,7 @@ export default defineConfig({
         'packages/adapters/comms-discord/src/help.ts', // pure per-tier help texts
         'packages/adapters/comms-discord/src/verify.ts', // Ed25519 request verification (deterministic node:crypto, ADR 0014)
         'packages/adapters/comms-discord/src/announce-ready.ts', // D6 readiness watcher; sleep injected -> unit-testable
+        'packages/adapters/comms-discord/src/announce-on-lit.ts', // pure comms decorator; post + address injected -> unit-testable (ADR 0018 D1)
         'packages/adapters/comms-discord/src/registration.ts', // pure command -> registration payload mapping
         'packages/adapters/compute-docker/src/mapping.ts', // pure shape logic; docker-compute.ts is I/O (integration)
         'packages/adapters/compute-gce/src/mapping.ts', // pure status mapping; gce-compute.ts is I/O (integration)

@@ -12,6 +12,7 @@
     { "path": "../../packages/adapters/compute-gce" },
     { "path": "../../packages/adapters/game-palworld" },
     { "path": "../../packages/adapters/comms-console" },
+    { "path": "../../packages/adapters/comms-discord" },
     { "path": "../../packages/heartbeat" },
     { "path": "../../packages/adapters/heartbeat-gcs" }
   ],

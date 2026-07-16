@@ -45,4 +45,21 @@ describe('agent loadConfig', () => {
     const custom = loadConfig({ ADMIN_PASSWORD: 'secret', HEARTBEAT_BUCKET: 'beats', HEARTBEAT_PREFIX: 'hb/' });
     expect(custom.heartbeat).toEqual({ bucket: 'beats', prefix: 'hb/' });
   });
+
+  it('omits the ready announcement when no channel webhook is configured (local smoke)', () => {
+    expect(loadConfig({ ADMIN_PASSWORD: 'secret' }).announce).toBeUndefined();
+  });
+
+  it('enables the ready announcement (with the default game port) when the webhook is set', () => {
+    const webhook = 'https://discord.com/api/webhooks/1/tok';
+    const config = loadConfig({ ADMIN_PASSWORD: 'secret', DISCORD_CHANNEL_WEBHOOK_URL: webhook });
+    expect(config.announce).toEqual({ webhookUrl: webhook, gamePort: 8211 });
+
+    const custom = loadConfig({ ADMIN_PASSWORD: 'secret', DISCORD_CHANNEL_WEBHOOK_URL: webhook, GAME_PORT: '27015' });
+    expect(custom.announce).toEqual({ webhookUrl: webhook, gamePort: 27_015 });
+  });
+
+  it('rejects a channel webhook that is not a URL', () => {
+    expect(() => loadConfig({ ADMIN_PASSWORD: 'secret', DISCORD_CHANNEL_WEBHOOK_URL: 'not-a-url' })).toThrow();
+  });
 });

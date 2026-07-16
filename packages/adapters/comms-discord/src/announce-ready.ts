@@ -23,6 +23,12 @@ export type Sleep = (ms: number) => Promise<void>;
 // true = the game is up and joinable, as observed by whatever signal the host can actually reach.
 export type ReadinessProbe = () => Promise<boolean>;
 
+// The one "ready to join" success line, shared by this watcher and the in-VM AnnounceOnLit decorator
+// (ADR 0018 D1) so players see the same message no matter which side of the wall announced it.
+export function readyMessage(joinAddress: string): string {
+  return `🔥 The bonfire is ready — join at \`${joinAddress}\`!`;
+}
+
 export async function announceWhenReady(
   isReady: ReadinessProbe,
   post: (content: string) => Promise<void>,
@@ -38,7 +44,7 @@ export async function announceWhenReady(
   for (let elapsed = 0; elapsed < opts.timeoutMs; elapsed += opts.pollIntervalMs) {
     await sleep(opts.pollIntervalMs);
     if (await isReady()) {
-      await post(`🔥 The bonfire is ready — join at \`${joinAddress}\`!`);
+      await post(readyMessage(joinAddress));
       return;
     }
   }

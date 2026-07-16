@@ -16,6 +16,7 @@
     "@bonfire/compute-gce": "workspace:*",
     "@bonfire/game-palworld": "workspace:*",
     "@bonfire/comms-console": "workspace:*",
+    "@bonfire/comms-discord": "workspace:*",
     "@bonfire/heartbeat": "workspace:*",
     "@bonfire/heartbeat-gcs": "workspace:*",
     "zod": "^3.23.0"

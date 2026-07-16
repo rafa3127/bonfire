@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fetchSelfIdentity, parseZone, type FetchLike, type MetadataResponse } from './self-identity.js';
+import { fetchExternalIp, fetchSelfIdentity, parseZone, type FetchLike, type MetadataResponse } from './self-identity.js';
 
 describe('parseZone', () => {
   it('extracts the bare zone from a metadata resource path', () => {
@@ -56,5 +56,23 @@ describe('fetchSelfIdentity', () => {
     });
 
     await expect(fetchSelfIdentity(fetch)).rejects.toThrow(/HTTP 500/);
+  });
+
+  describe('fetchExternalIp', () => {
+    const IP_PATH = '/instance/network-interfaces/0/access-configs/0/external-ip';
+
+    it('reads the first access-config external IP, sending the Metadata-Flavor header', async () => {
+      const { fetch, headers } = routingFetch({ [IP_PATH]: ok('34.42.7.13\n') });
+
+      await expect(fetchExternalIp(fetch)).resolves.toBe('34.42.7.13');
+      expect(headers).toHaveLength(1);
+      expect(headers[0]?.['Metadata-Flavor']).toBe('Google');
+    });
+
+    it('throws when the metadata server answers non-2xx (e.g. no access config attached)', async () => {
+      const { fetch } = routingFetch({ [IP_PATH]: { ok: false, status: 404, text: () => Promise.resolve('') } });
+
+      await expect(fetchExternalIp(fetch)).rejects.toThrow(/HTTP 404/);
+    });
   });
 });

@@ -7,9 +7,10 @@
 // It cannot hibernate itself (export needs the VM stopped + a reader worker — ADR 0009/0010 D2), so its
 // SelfCompute only observes and stops this instance; hibernate stays an external action.
 
-import type { ComputeHandle, ComputeSpec } from '@bonfire/core';
+import type { CommunicationPort, ComputeHandle, ComputeSpec } from '@bonfire/core';
 import { ConsoleComms } from '@bonfire/comms-console';
-import { GceCompute, SelfCompute, fetchSelfIdentity, type FetchLike } from '@bonfire/compute-gce';
+import { AnnounceOnLit, DiscordNotifier } from '@bonfire/comms-discord';
+import { GceCompute, SelfCompute, fetchExternalIp, fetchSelfIdentity, type FetchLike } from '@bonfire/compute-gce';
 import { PalworldServer } from '@bonfire/game-palworld';
 import { GcsHeartbeat } from '@bonfire/heartbeat-gcs';
 import { WatchEngine } from '@bonfire/runtime';
@@ -23,7 +24,21 @@ const metadataFetch: FetchLike = (url, init) => fetch(url, { headers: init.heade
 
 async function main(): Promise<void> {
   const config = loadConfig(process.env);
-  const comms = new ConsoleComms();
+
+  // Comms: console logging, optionally decorated to post "ready to join" on the first
+  // KINDLING -> LIT (ADR 0018 D1 — the agent knows readiness first-hand, so the front door no
+  // longer polls the heartbeat for it). The join address is resolved lazily, INSIDE the callback:
+  // the external IP is read from the metadata server at announce time, not at boot.
+  let comms: CommunicationPort = new ConsoleComms();
+  if (config.announce !== undefined) {
+    const notifier = new DiscordNotifier({ webhookUrl: config.announce.webhookUrl });
+    const { gamePort } = config.announce;
+    comms = new AnnounceOnLit(comms, {
+      post: (content) => notifier.post(content),
+      joinAddress: async () => `${await fetchExternalIp(metadataFetch)}:${gamePort}`,
+    });
+    process.stdout.write('agent: will announce readiness to the channel webhook on first Lit\n');
+  }
 
   // 1. Identify the VM we are running on, so we can later stop exactly this instance.
   const identity = await fetchSelfIdentity(metadataFetch);

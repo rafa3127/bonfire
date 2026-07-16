@@ -181,6 +181,9 @@ importers:
       '@bonfire/comms-console':
         specifier: workspace:*
         version: link:../../packages/adapters/comms-console
+      '@bonfire/comms-discord':
+        specifier: workspace:*
+        version: link:../../packages/adapters/comms-discord
       '@bonfire/compute-gce':
         specifier: workspace:*
         version: link:../../packages/adapters/compute-gce

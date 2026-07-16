@@ -25,6 +25,12 @@ const EnvSchema = z.object({
   // door can see liveness/roster. Unset (e.g. a local smoke run) -> no publishing.
   HEARTBEAT_BUCKET: z.string().min(1).optional(),
   HEARTBEAT_PREFIX: z.string().default('heartbeats/'),
+
+  // Ready announcement (ADR 0018 D1). When the channel webhook URL is set, the agent posts "ready to
+  // join" on its first KINDLING -> LIT transition, at <external IP from the metadata server>:<GAME_PORT>.
+  // Unset (e.g. a local smoke run) -> silent. GAME_PORT is the game's public join port, not the REST port.
+  DISCORD_CHANNEL_WEBHOOK_URL: z.string().url().optional(),
+  GAME_PORT: z.coerce.number().int().positive().default(8211),
 });
 
 export interface AgentConfig {
@@ -32,6 +38,7 @@ export interface AgentConfig {
   game: { restPort: number; adminPassword: string };
   pollIntervalMs: number;
   heartbeat?: { bucket: string; prefix: string };
+  announce?: { webhookUrl: string; gamePort: number };
 }
 
 export function loadConfig(env: Record<string, string | undefined>): AgentConfig {
@@ -48,6 +55,9 @@ export function loadConfig(env: Record<string, string | undefined>): AgentConfig
     pollIntervalMs: e.POLL_INTERVAL_MS,
     ...(e.HEARTBEAT_BUCKET !== undefined
       ? { heartbeat: { bucket: e.HEARTBEAT_BUCKET, prefix: e.HEARTBEAT_PREFIX } }
+      : {}),
+    ...(e.DISCORD_CHANNEL_WEBHOOK_URL !== undefined
+      ? { announce: { webhookUrl: e.DISCORD_CHANNEL_WEBHOOK_URL, gamePort: e.GAME_PORT } }
       : {}),
   };
 }
