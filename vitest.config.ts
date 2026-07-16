@@ -23,6 +23,7 @@ export default defineConfig({
         'packages/adapters/comms-discord/src/discord-notifier.ts', // injectable HTTP -> unit-testable
         'packages/adapters/comms-discord/src/parse.ts', // pure interaction -> intent parser
         'packages/adapters/comms-discord/src/command-handler.ts', // request/response handler; ports injected -> unit-testable
+        'packages/adapters/comms-discord/src/operations.ts', // pure in-flight saga gate (ADR 0016 D1)
         'packages/adapters/comms-discord/src/commands.ts', // slash command definitions (data)
         'packages/adapters/comms-discord/src/help.ts', // pure per-tier help texts
         'packages/adapters/comms-discord/src/verify.ts', // Ed25519 request verification (deterministic node:crypto, ADR 0014)
@@ -35,6 +36,7 @@ export default defineConfig({
         'packages/adapters/compute-gce/src/reader-worker.ts', // pure reader-worker startup-script builder (ADR 0009)
         'packages/adapters/compute-gce/src/self-identity.ts', // metadata self-identify; fetch injected -> unit-testable (ADR 0010)
         'packages/adapters/compute-gce/src/self-compute.ts', // in-VM self-stop port; delegate injected -> unit-testable (ADR 0010)
+        'packages/adapters/compute-gce/src/tar-guard.ts', // pure export-stream validator (2026-07-09 incident)
         'packages/adapters/game-palworld/src/parse.ts',
         'packages/adapters/game-palworld/src/palworld-server.ts', // injectable HTTP -> unit-testable
         'packages/adapters/archive-local/src/**/*.ts', // filesystem archive: real I/O but unit-testable (temp dir)
