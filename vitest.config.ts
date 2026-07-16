@@ -39,6 +39,8 @@ export default defineConfig({
         'packages/adapters/compute-gce/src/tar-guard.ts', // pure export-stream validator (2026-07-09 incident)
         'packages/adapters/game-palworld/src/parse.ts',
         'packages/adapters/game-palworld/src/palworld-server.ts', // injectable HTTP -> unit-testable
+        'packages/adapters/game-astroneer/src/parse.ts', // pure console-response parsing (ADR 0017)
+        'packages/adapters/game-astroneer/src/astroneer-server.ts', // injectable console -> unit-testable
         'packages/adapters/archive-local/src/**/*.ts', // filesystem archive: real I/O but unit-testable (temp dir)
       ],
       exclude: [
