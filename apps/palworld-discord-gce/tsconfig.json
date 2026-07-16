@@ -12,7 +12,8 @@
     { "path": "../../packages/adapters/compute-gce" },
     { "path": "../../packages/adapters/archive-gcs" },
     { "path": "../../packages/adapters/heartbeat-gcs" },
-    { "path": "../../packages/adapters/game-palworld" }
+    { "path": "../../packages/adapters/game-palworld" },
+    { "path": "../../packages/adapters/game-astroneer" }
   ],
   "include": ["src/**/*.ts"],
   "exclude": ["dist", "**/*.test.ts", "**/*.integration.test.ts"]

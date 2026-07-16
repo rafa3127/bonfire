@@ -33,9 +33,16 @@ export type InteractionDecision =
   | { kind: 'pong' } // Discord's endpoint-validation PING
   | { kind: 'bad-request' } // not an interaction this host serves
   | { kind: 'reject'; content: string } // answered immediately, ephemeral (unknown command / wrong channel)
-  | { kind: 'command'; parsed: ParsedCommand; authorized: boolean; token: string };
+  | { kind: 'command'; parsed: ParsedCommand; authorized: boolean; token: string; game: string };
 
-export function routeInteraction(body: unknown, opts: { channelId?: string | undefined }): InteractionDecision {
+export interface ChannelRouting {
+  // Channel -> game routing (ADR 0019 D1): resolve a channel to the game key (the wiring's
+  // instanceName) it controls, or undefined when the channel controls no bonfire. The composition
+  // root owns the map; this router only carries the verdict into the decision.
+  gameForChannel: (channelId: string | undefined) => string | undefined;
+}
+
+export function routeInteraction(body: unknown, opts: ChannelRouting): InteractionDecision {
   const result = InteractionSchema.safeParse(body);
   if (!result.success) return { kind: 'bad-request' };
   const interaction = result.data;
@@ -45,9 +52,10 @@ export function routeInteraction(body: unknown, opts: { channelId?: string | und
     return { kind: 'bad-request' };
   }
 
-  // Channel -> server routing, single-entry version (same policy as the local proof): this host
-  // drives ONE game, so an unmapped channel is refused.
-  if (opts.channelId !== undefined && interaction.channel_id !== opts.channelId) {
+  // Channel -> game routing: an unmapped channel is refused, same policy (and same words) as the
+  // single-entry version this generalizes.
+  const game = opts.gameForChannel(interaction.channel_id);
+  if (game === undefined) {
     return { kind: 'reject', content: '🌫️ This channel does not control any bonfire.' };
   }
 
@@ -62,5 +70,5 @@ export function routeInteraction(body: unknown, opts: { channelId?: string | und
   const permissions = interaction.member?.permissions;
   const authorized = permissions !== undefined && (BigInt(permissions) & MANAGE_GUILD) !== 0n;
 
-  return { kind: 'command', parsed, authorized, token: interaction.token };
+  return { kind: 'command', parsed, authorized, token: interaction.token, game };
 }

@@ -12,10 +12,12 @@ import { z } from 'zod';
 import type { ParsedCommand } from '@bonfire/comms-discord';
 
 // Everything `POST /work` needs to resume where the interaction request left off: the parsed command,
-// the caller's (already Ed25519-verified) admin authorization, and the interaction token that
-// authorizes the deferred @original PATCH.
+// the game the originating channel routed to (ADR 0019 D1 — the work leg must resume against the
+// right wiring), the caller's (already Ed25519-verified) admin authorization, and the interaction
+// token that authorizes the deferred @original PATCH.
 export interface WorkJob {
   readonly parsed: ParsedCommand;
+  readonly game: string; // the wiring's instanceName, resolved from the channel at ack time
   readonly authorized: boolean;
   readonly interactionToken: string;
 }
@@ -30,6 +32,7 @@ const WorkJobSchema = z.object({
     }),
     tier: z.enum(['gamer', 'admin']),
   }),
+  game: z.string().min(1), // validated against the live wirings by the handler, not here (the map lives in main)
   authorized: z.boolean(),
   interactionToken: z.string().min(1),
 });

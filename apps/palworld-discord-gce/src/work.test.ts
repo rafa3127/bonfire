@@ -17,6 +17,7 @@ import {
 const SELF_URL = 'https://bonfire-discord-123.us-east1.run.app';
 const JOB: WorkJob = {
   parsed: { intent: { tag: 'Light' }, tier: 'gamer' },
+  game: 'palworld', // the work leg resumes against the right wiring (ADR 0019 D1)
   authorized: true,
   interactionToken: 'tok-1',
 };
@@ -149,9 +150,11 @@ describe('parseWorkJob', () => {
     expect(parseWorkJob(JSON.parse(JSON.stringify(JOB)))).toEqual(JOB);
   });
 
-  it('rejects unknown intents, missing tokens and non-objects', () => {
+  it('rejects unknown intents, missing tokens, missing game keys and non-objects', () => {
     expect(parseWorkJob({ ...JOB, parsed: { intent: { tag: 'Explode' }, tier: 'gamer' } })).toBeNull();
     expect(parseWorkJob({ ...JOB, interactionToken: '' })).toBeNull();
+    expect(parseWorkJob({ ...JOB, game: '' })).toBeNull();
+    expect(parseWorkJob({ ...JOB, game: undefined })).toBeNull(); // a pre-0019 job cannot sneak through
     expect(parseWorkJob(undefined)).toBeNull();
     expect(parseWorkJob('light')).toBeNull();
   });

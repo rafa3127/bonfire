@@ -39,6 +39,7 @@ interface Ran {
   parsed: ParsedCommand;
   authorized: boolean;
   reply: (content: string) => Promise<void>;
+  game: string;
 }
 
 function deps(overrides: Partial<DiscordServerDeps> = {}): DiscordServerDeps & { ran: Ran[]; edits: [string, string][] } {
@@ -46,8 +47,9 @@ function deps(overrides: Partial<DiscordServerDeps> = {}): DiscordServerDeps & {
   const edits: [string, string][] = [];
   return {
     publicKey: verificationKey,
-    handleCommand: (parsed, ctx, reply) => {
-      ran.push({ parsed, authorized: ctx.authorized, reply });
+    gameForChannel: () => 'palworld', // the single-game wildcard, unless a test overrides it
+    handleCommand: (parsed, ctx, reply, game) => {
+      ran.push({ parsed, authorized: ctx.authorized, reply, game });
       return reply('outcome ✔');
     },
     editOriginal: (token, content) => {
@@ -124,8 +126,18 @@ describe('createDiscordServer — routing', () => {
       expect(await res.json()).toEqual({ type: 5 }); // DEFERRED — the 3s ack
       await flush();
       expect(d.ran).toHaveLength(1);
-      expect(d.ran[0]).toMatchObject({ parsed: { intent: { tag: 'Light' }, tier: 'gamer' }, authorized: true });
+      expect(d.ran[0]).toMatchObject({ parsed: { intent: { tag: 'Light' }, tier: 'gamer' }, authorized: true, game: 'palworld' });
       expect(d.edits).toEqual([['tok-1', 'outcome ✔']]);
+    });
+  });
+
+  it('routes each channel to its game (ADR 0019 D1): the handler receives the resolved game key', async () => {
+    const d = deps({ gameForChannel: (channelId) => (channelId === 'chan-1' ? 'astroneer' : undefined) });
+    await withServer(d, async (post) => {
+      const res = await post(COMMAND_BODY); // COMMAND_BODY posts from chan-1
+      expect(await res.json()).toEqual({ type: 5 });
+      await flush();
+      expect(d.ran[0]).toMatchObject({ game: 'astroneer' });
     });
   });
 
@@ -141,7 +153,7 @@ describe('createDiscordServer — routing', () => {
   });
 
   it('refuses an unmapped channel when routing is configured', async () => {
-    const d = deps({ channelId: 'the-right-channel' });
+    const d = deps({ gameForChannel: (channelId) => (channelId === 'the-right-channel' ? 'palworld' : undefined) });
     await withServer(d, async (post) => {
       const res = await post(COMMAND_BODY);
       const json = (await res.json()) as { type: number; data: { content: string } };
@@ -194,6 +206,7 @@ describe('createDiscordServer — routing', () => {
 describe('createDiscordServer — the self-addressed work leg (ADR 0018 D2)', () => {
   const JOB: WorkJob = {
     parsed: { intent: { tag: 'Light' }, tier: 'gamer' },
+    game: 'palworld',
     authorized: true,
     interactionToken: 'tok-9',
   };
@@ -226,7 +239,7 @@ describe('createDiscordServer — the self-addressed work leg (ADR 0018 D2)', ()
       expect(await res.json()).toEqual({ type: 5 }); // the ack is unchanged
       await flush();
       expect(d.dispatched).toEqual([
-        { parsed: { intent: { tag: 'Light' }, tier: 'gamer' }, authorized: true, interactionToken: 'tok-1' },
+        { parsed: { intent: { tag: 'Light' }, tier: 'gamer' }, game: 'palworld', authorized: true, interactionToken: 'tok-1' },
       ]);
       expect(d.ran).toHaveLength(0); // the work belongs to the /work request now
       expect(d.edits).toEqual([]);
@@ -254,7 +267,7 @@ describe('createDiscordServer — the self-addressed work leg (ADR 0018 D2)', ()
       expect(res.status).toBe(200); // sent only after the handler finished — the request IS the work
       expect(await res.json()).toEqual({ ok: true });
       expect(d.ran).toHaveLength(1);
-      expect(d.ran[0]).toMatchObject({ parsed: { intent: { tag: 'Light' }, tier: 'gamer' }, authorized: true });
+      expect(d.ran[0]).toMatchObject({ parsed: { intent: { tag: 'Light' }, tier: 'gamer' }, authorized: true, game: 'palworld' });
       expect(d.edits).toEqual([['tok-9', 'outcome ✔']]);
     });
   });

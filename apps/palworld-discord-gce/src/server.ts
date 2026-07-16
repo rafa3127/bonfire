@@ -32,9 +32,17 @@ export interface WorkLegDeps {
 
 export interface DiscordServerDeps {
   publicKey: KeyObject;
-  channelId?: string | undefined; // single-entry channel routing (unset = serve any channel)
-  // Run one command; `reply` edits the deferred @original. The server never builds handlers itself.
-  handleCommand: (parsed: ParsedCommand, ctx: { authorized: boolean }, reply: (content: string) => Promise<void>) => Promise<void>;
+  // Channel -> game routing (ADR 0019 D1): the composition root's map, as a lookup. Undefined means
+  // the channel controls no bonfire and the interaction is refused ephemerally.
+  gameForChannel: (channelId: string | undefined) => string | undefined;
+  // Run one command against the named game's wiring; `reply` edits the deferred @original. The
+  // server never builds handlers itself.
+  handleCommand: (
+    parsed: ParsedCommand,
+    ctx: { authorized: boolean },
+    reply: (content: string) => Promise<void>,
+    game: string,
+  ) => Promise<void>;
   editOriginal: (token: string, content: string) => Promise<void>;
   // Present in the cloud: command work leaves on a self-addressed request (ADR 0018 D2). Absent
   // (local/smoke runs, no SELF_URL): the work runs in-process after the ack, the pre-0018 shape.
@@ -94,7 +102,7 @@ export function createDiscordServer(deps: DiscordServerDeps): Server {
           return;
         }
 
-        const decision = routeInteraction(parseJson(rawBody), { channelId: deps.channelId });
+        const decision = routeInteraction(parseJson(rawBody), { gameForChannel: deps.gameForChannel });
         switch (decision.kind) {
           case 'pong':
             respond(200, { type: PONG });
@@ -111,10 +119,13 @@ export function createDiscordServer(deps: DiscordServerDeps): Server {
             // CPU is request-shaped now — ADR 0018 D3): the job leaves as a fire-and-forget
             // self-addressed POST and a fresh, fully-billed /work request executes it.
             respond(200, { type: DEFERRED_CHANNEL_MESSAGE });
-            deps.log.info(`interaction: ${decision.parsed.tier}/${decision.parsed.intent.tag} (authorized=${String(decision.authorized)})`);
+            deps.log.info(
+              `interaction: ${decision.parsed.tier}/${decision.parsed.intent.tag} -> ${decision.game} (authorized=${String(decision.authorized)})`,
+            );
             if (deps.work !== undefined) {
               deps.work.dispatch({
                 parsed: decision.parsed,
+                game: decision.game,
                 authorized: decision.authorized,
                 interactionToken: decision.token,
               });
@@ -123,7 +134,7 @@ export function createDiscordServer(deps: DiscordServerDeps): Server {
             // No work leg (local/smoke): the pre-ADR-0018 in-process continuation.
             const reply = (content: string): Promise<void> => deps.editOriginal(decision.token, content);
             void deps
-              .handleCommand(decision.parsed, { authorized: decision.authorized }, reply)
+              .handleCommand(decision.parsed, { authorized: decision.authorized }, reply, decision.game)
               .catch((err: unknown) => {
                 // The handler replies on use-case failures itself; this catches reply/transport
                 // failures so a dropped interaction never kills the host (ADR 0005 shell stance).
@@ -169,9 +180,9 @@ async function handleWork(
     respond(400, { error: 'unsupported work job' });
     return;
   }
-  deps.log.info(`work: ${job.parsed.tier}/${job.parsed.intent.tag} (authorized=${String(job.authorized)})`);
+  deps.log.info(`work: ${job.parsed.tier}/${job.parsed.intent.tag} -> ${job.game} (authorized=${String(job.authorized)})`);
   const reply = (content: string): Promise<void> => deps.editOriginal(job.interactionToken, content);
-  await deps.handleCommand(job.parsed, { authorized: job.authorized }, reply);
+  await deps.handleCommand(job.parsed, { authorized: job.authorized }, reply, job.game);
   respond(200, { ok: true });
 }
 

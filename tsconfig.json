@@ -9,6 +9,7 @@
     { "path": "packages/test-support" },
     { "path": "packages/adapters/compute-docker" },
     { "path": "packages/adapters/game-palworld" },
+    { "path": "packages/adapters/game-astroneer" },
     { "path": "packages/adapters/comms-console" },
     { "path": "packages/adapters/comms-discord" },
     { "path": "packages/adapters/archive-local" },
@@ -20,6 +21,8 @@
     { "path": "apps/palworld-discord-local" },
     { "path": "apps/palworld-discord-gce" },
     { "path": "apps/palworld-gce" },
-    { "path": "apps/palworld-gce-agent" }
+    { "path": "apps/palworld-gce-agent" },
+    { "path": "apps/astroneer-local" },
+    { "path": "apps/astroneer-gce-agent" }
   ]
 }
