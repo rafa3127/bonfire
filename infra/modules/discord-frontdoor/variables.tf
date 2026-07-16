@@ -171,24 +171,30 @@ variable "astroneer_image" {
   description = "Astroneer dedicated-server container image (the Wine wrapper proven in Milestone 6)."
   type        = string
   default     = "barumel/docker-astroneer-server:latest"
+  # A passthrough deployment passes null when unset; without nullable=false that null REPLACES the
+  # default (Terraform nullable semantics) and reaches the service as an empty env (live finding).
+  nullable = false
 }
 
 variable "astroneer_game_port" {
   description = "Astroneer's public UDP join port. Must be included in the platform's game_udp_ports; the TCP console stays closed at the VPC layer (ADR 0019 D3)."
   type        = number
   default     = 8777
+  nullable    = false # survive an explicit null from passthrough deployments (see astroneer_image)
 }
 
 variable "astroneer_ember_grace_ms" {
   description = "Astroneer's idle grace before auto-rest (ms). 30 min by default — per-game idle economics (ADR 0019 D1): Wine boots are slow, so restarts cost more than Palworld's."
   type        = number
   default     = 1800000 # 30 min
+  nullable    = false   # survive an explicit null from passthrough deployments (see astroneer_image)
 }
 
 variable "astroneer_server_name" {
   description = "Astroneer in-game server name."
   type        = string
   default     = "Bonfire Astroneer"
+  nullable    = false # survive an explicit null from passthrough deployments (see astroneer_image)
 }
 
 variable "astroneer_instance_name" {
