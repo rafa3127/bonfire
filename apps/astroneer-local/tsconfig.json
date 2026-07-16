@@ -1,0 +1,19 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": "dist",
+    "tsBuildInfoFile": "dist/.tsbuildinfo"
+  },
+  "references": [
+    { "path": "../../packages/core" },
+    { "path": "../../packages/runtime" },
+    { "path": "../../packages/test-support" },
+    { "path": "../../packages/adapters/compute-docker" },
+    { "path": "../../packages/adapters/game-astroneer" },
+    { "path": "../../packages/adapters/comms-console" },
+    { "path": "../../packages/adapters/archive-local" }
+  ],
+  "include": ["src/**/*.ts"],
+  "exclude": ["dist", "**/*.test.ts", "**/*.integration.test.ts"]
+}
