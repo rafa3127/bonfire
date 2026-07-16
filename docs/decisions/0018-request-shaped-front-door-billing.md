@@ -110,3 +110,12 @@ month per deployment — commands bill for milliseconds (ack) plus their actual 
 - The second game's cloud agent (Milestone 6) inherits ready announcements by construction.
 - The local hosts (`palworld-discord-local`, `*-local` CLIs) are untouched — their REST is
   reachable, their watcher was never the problem.
+
+## Amendment (2026-07-16, same day): D3 extends to the watchdog
+
+Live billing review after the deploy found the same defect in `infra/modules/watchdog`: the
+module never declared `cpu_idle`, the Cloud Run v2 API defaults to always-allocated, and the
+15-minute sweep cadence keeps the idle instance warm ~24/7 — a fully-billed vCPU per
+deployment doing nothing (this, not the front door, was the fattest line). The watchdog was
+always request-shaped by construction (everything happens inside `POST /sweep`, no 3-second
+ack race, timeout already 3600s), so the fix is exactly D3: `cpu_idle = true`, no code change.
