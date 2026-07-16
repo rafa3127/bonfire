@@ -26,3 +26,4 @@ When a decision is superseded, add a new ADR and set the old one's `status` to `
 | [0015](0015-deployment-composition-roots.md) | Deployments as Terraform composition roots: reusable modules, one state per deployment (refines 0013) | accepted |
 | [0016](0016-front-door-in-flight-visibility.md) | Front-door in-flight operation visibility (operations gate) + ack-before-SDKs cold start (refines 0012, 0014) | accepted |
 | [0017](0017-second-game-astroneer.md) | The second game is Astroneer: TCP-console GameServerPort adapter, connect-per-command (refines 0002) | accepted |
+| [0018](0018-request-shaped-front-door-billing.md) | Request-shaped front door: ready announced from the VM, deferred work as a self-addressed request, cpu_idle=true (refines 0012, 0014, 0016) | accepted |
