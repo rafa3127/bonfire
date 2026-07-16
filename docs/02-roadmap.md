@@ -9,7 +9,7 @@
 | 3 | Cloud — compute **and** archive: `compute-gce` + `archive-gcs` + control plane on Cloud Run + HTTP trigger | GCP | ✅ Done (live cloud round-trip verified; crossplay/Game-Pass join confirmed 2026-07-08) |
 | 4 | `comms-discord` (slash commands kindle/rest/status) | — | ✅ Done (live E2E from Discord on Cloud Run: light/status/who/hibernate/wake — ADR 0014) |
 | 5 | IaC (Terraform or Pulumi-TS, decided here) + Cloud Scheduler watchdog | GCP | ✅ Done (Terraform ADR 0013/0015; unattended auto-hibernate verified live 2026-07-09; Scenario B backstop test still pending — see hito-5 runbook) |
-| 6 | 2nd game (**to be defined**) to *prove* the abstraction is real | — | Pending |
+| 6 | 2nd game (**Astroneer**, ADR 0017) to *prove* the abstraction is real | — | In progress (adapter + local slice built, 100% gate; live Docker run pending — `phases/hito-6-second-game.md`) |
 
 ## Milestone 0 — Scaffolding + docs
 
@@ -142,9 +142,14 @@ Built and reviewed dry (Terraform `plan`/`preview` and unit-gated TS); the real 
 
 ## Criterion for "proven abstraction" (Milestone 6)
 
-The hexagonal approach is considered validated when a **second game** (to be defined) is integrated
-by writing only a new `GameServerPort` adapter, without touching `core` or the other adapters.
-Typical candidates: Minecraft (lightweight, TCP), Valheim, ARK. Chosen when we get there.
+The hexagonal approach is considered validated when a **second game** is integrated by writing only
+a new `GameServerPort` adapter, without touching `core` or the other adapters. The game is
+**Astroneer** (the group's pick — ADR 0017): a genuinely different specimen — a Windows-only server
+under Wine, controlled through a proprietary single-client TCP console instead of REST. Built as
+`@bonfire/game-astroneer` (pure parsing + injectable connect-per-command transport, the shared
+`gameContract` passing untouched) and `apps/astroneer-local` (a structural sibling of
+`palworld-local` — that identity is the proof). Live verification checklist:
+`phases/hito-6-second-game.md`.
 
 ## Roadmap principles
 

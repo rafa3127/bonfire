@@ -28,6 +28,7 @@ rule (`no-restricted-imports`) forbids imports of adapters/`node:*` with I/O ins
 | `packages/adapters/compute-docker` | `DockerCompute implements ComputePort` (dockerode) | core, dockerode |
 | `packages/adapters/compute-gce` | `GceCompute implements ComputePort` (GCP SDK) + `SelfCompute` (in-VM self-stop) + `GceInstanceLister` (the watchdog's server enumeration) — Milestones 3+ | core, watchdog (its lister port), GCP SDK |
 | `packages/adapters/game-palworld` | `PalworldServer implements GameServerPort` (REST; rcon-client as alternative transport) | core, rcon-client |
+| `packages/adapters/game-astroneer` | `AstroneerServer implements GameServerPort` (the game's single-client TCP console, connect-per-command) — Milestone 6, ADR 0017 | core |
 | `packages/adapters/comms-console` | `ConsoleComms implements CommunicationPort` (stdin/stdout) | core |
 | `packages/adapters/comms-discord` | Discord communicator (ADR 0012 D-form): `DiscordNotifier` (channel webhook) + `parse`/`CommandHandler` (slash command → use-case) + the two command tiers | core, heartbeat |
 | `packages/adapters/archive-local` | `LocalArchive implements ArchivePort` (filesystem) — Milestone 2.5 | core |
@@ -35,6 +36,7 @@ rule (`no-restricted-imports`) forbids imports of adapters/`node:*` with I/O ins
 | `packages/adapters/heartbeat-gcs` | `GcsHeartbeat implements HeartbeatReader+Publisher` (GCS object; freshness = object update time) | heartbeat, GCP SDK |
 | `packages/test-support` | Reusable fakes + contract tests | core, heartbeat (+ vitest) |
 | `apps/palworld-local` | Composition root + CLI + `watch` loop (local slice) | everything |
+| `apps/astroneer-local` | Milestone 6's proof: `palworld-local`'s structural sibling wiring `AstroneerServer` — only the spec and the game wiring differ | everything |
 | `apps/palworld-gce` | Composition root + CLI against GCE/GCS (cloud slice) | everything |
 | `apps/palworld-gce-agent` | In-VM idle-watch agent: auto-`rest` + heartbeat publishing (ADR 0010/0011) | everything |
 | `apps/palworld-discord-local` | Discord front door over the local slice: discord.js gateway hosting the `CommandHandler` + readiness announcements (ADR 0012, local proof) | everything |

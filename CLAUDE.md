@@ -42,7 +42,7 @@ Do not write domain code that is not reflected in `docs/03-domain-spec.md`.
 ```
 core  (domain + ports, ZERO external deps, NO timers)
   ▲ apps → adapters → core   (one-way dependency, never the reverse)
-adapters/*  (one package per adapter: compute-docker, game-palworld, comms-console, archive-local/-gcs)
+adapters/*  (one package per adapter: compute-docker/-gce, game-palworld/-astroneer, comms-console/-discord, archive-local/-gcs, heartbeat-gcs)
   ▲
 apps/*  (thin composition roots: wiring + CLI + time loop)
 ```

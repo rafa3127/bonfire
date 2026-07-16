@@ -43,3 +43,10 @@ no one has been playing for X amount of time. You pay only for what you use, wit
 Native Linux server via SteamCMD (appid 2394010), UDP 8211, RCON 25575, REST 8212. Heavy
 (8-16 GB RAM). Community image `thijsvanloef/palworld-server-docker`. See
 `docs/01-architecture.md` for how the adapter encapsulates these details.
+
+## Second game: Astroneer (Milestone 6 — the abstraction's proof)
+
+Windows-only server run under Wine (community image), controlled through a proprietary
+single-client TCP console instead of REST — deliberately different plumbing, same three-verb
+`GameServerPort`. Integrated as one new adapter + one sibling app, with `core` and every other
+adapter untouched (ADR 0017).

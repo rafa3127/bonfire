@@ -25,3 +25,4 @@ When a decision is superseded, add a new ADR and set the old one's `status` to `
 | [0014](0014-discord-front-door-on-cloud-run.md) | Discord front door's cloud host: Cloud Run + Ed25519 in-app auth + cold hibernate from the cloud (refines 0011, 0012, 0013) | accepted |
 | [0015](0015-deployment-composition-roots.md) | Deployments as Terraform composition roots: reusable modules, one state per deployment (refines 0013) | accepted |
 | [0016](0016-front-door-in-flight-visibility.md) | Front-door in-flight operation visibility (operations gate) + ack-before-SDKs cold start (refines 0012, 0014) | accepted |
+| [0017](0017-second-game-astroneer.md) | The second game is Astroneer: TCP-console GameServerPort adapter, connect-per-command (refines 0002) | accepted |
