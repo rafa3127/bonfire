@@ -9,6 +9,10 @@ watchdog_image = "us-east1-docker.pkg.dev/bonfire-servers/bonfire/watchdog:TAG"
 discord_image  = "us-east1-docker.pkg.dev/bonfire-servers/bonfire/discord:TAG"
 agent_image    = "us-east1-docker.pkg.dev/bonfire-servers/bonfire/agent:TAG"
 
+# The public UDP surface: the union of the deployment's game ports (ADR 0019 D3) — Palworld 8211 +
+# Astroneer 8777. The Astroneer TCP console is NOT here on purpose: it stays closed at the VPC layer.
+game_udp_ports = [8211, 8777]
+
 # Discord application (Developer Portal).
 discord_app_id              = "APP_ID"
 discord_public_key          = "ED25519_PUBLIC_KEY_HEX"
@@ -22,3 +26,19 @@ admin_password = "CHANGE_ME"
 server_password = "CHANGE_ME"
 
 server_name = "Bonfire Palworld"
+
+# --- Second game: Astroneer (ADR 0019) ---
+# Setting astroneer_channel_id activates the game; the three secrets + owner + agent image then
+# become required. BEFORE the first `/bonfire light`: upload the local slice's archive to the save
+# bucket under the instance name ('astroneer' by default) — the first cloud boot is a WAKE from that
+# pre-seeded archive (ADR 0019 D2), and astroneer_console_password MUST equal the ConsolePassword
+# already inside that archive's INI.
+astroneer_channel_id          = "ASTRONEER_CHANNEL_ID"
+astroneer_channel_webhook_url = "https://discordapp.com/api/webhooks/…"
+astroneer_owner_name          = "STEAM_OWNER_NAME"
+astroneer_server_password     = "CHANGE_ME"
+astroneer_console_password    = "MUST_MATCH_THE_ARCHIVED_INI"
+astroneer_agent_image         = "us-east1-docker.pkg.dev/bonfire-servers/bonfire/astroneer-agent:TAG"
+# Optional overrides (module defaults shown): astroneer_image, astroneer_game_port = 8777,
+# astroneer_ember_grace_ms = 1800000, astroneer_server_name = "Bonfire Astroneer",
+# astroneer_instance_name = "astroneer" (app default).

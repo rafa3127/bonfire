@@ -122,3 +122,77 @@ variable "vm_self_stop_role_id" {
   description = "Full id of the self-stop custom role, bound per-instance at provision (from the platform module)."
   type        = string
 }
+
+# --- Second game: Astroneer (ADR 0019 D1) — an optional mirrored group. astroneer_channel_id is the
+# activation switch: null (the default) keeps the service single-game and none of the ASTRONEER_*
+# envs exist; set it and the group's required members must come along (the app's env schema enforces
+# the all-or-none at boot). Remember the platform's game_udp_ports must then include the game port.
+
+variable "astroneer_channel_id" {
+  description = "Discord channel that controls the Astroneer server. Null (default) leaves Astroneer unwired — the whole ASTRONEER_* env group only exists when this is set."
+  type        = string
+  default     = null
+}
+
+variable "astroneer_channel_webhook_url" {
+  description = "Channel webhook URL for Astroneer's 'ready to join' announcement — forwarded to ITS in-VM agent (ADR 0018 D1). Null disables announcements for this game."
+  type        = string
+  default     = null
+  sensitive   = true # the token in the URL lets anyone post to the channel
+}
+
+variable "astroneer_server_password" {
+  description = "Astroneer join password (the image refuses to start without one). Required when astroneer_channel_id is set."
+  type        = string
+  default     = null
+  sensitive   = true
+}
+
+variable "astroneer_console_password" {
+  description = "Astroneer console password — MUST match the ConsolePassword persisted in the pre-seeded archive's INI (ADR 0019 D2: the first cloud boot is a wake and the game re-reads the archived value). Required when astroneer_channel_id is set."
+  type        = string
+  default     = null
+  sensitive   = true
+}
+
+variable "astroneer_owner_name" {
+  description = "Steam name of the Astroneer server owner/admin. Required when astroneer_channel_id is set."
+  type        = string
+  default     = null
+}
+
+variable "astroneer_agent_image" {
+  description = "Astroneer in-VM idle-watch agent image (apps/astroneer-gce-agent — each game ships its own agent, ADR 0019 D3). Required when astroneer_channel_id is set."
+  type        = string
+  default     = null
+}
+
+variable "astroneer_image" {
+  description = "Astroneer dedicated-server container image (the Wine wrapper proven in Milestone 6)."
+  type        = string
+  default     = "barumel/docker-astroneer-server:latest"
+}
+
+variable "astroneer_game_port" {
+  description = "Astroneer's public UDP join port. Must be included in the platform's game_udp_ports; the TCP console stays closed at the VPC layer (ADR 0019 D3)."
+  type        = number
+  default     = 8777
+}
+
+variable "astroneer_ember_grace_ms" {
+  description = "Astroneer's idle grace before auto-rest (ms). 30 min by default — per-game idle economics (ADR 0019 D1): Wine boots are slow, so restarts cost more than Palworld's."
+  type        = number
+  default     = 1800000 # 30 min
+}
+
+variable "astroneer_server_name" {
+  description = "Astroneer in-game server name."
+  type        = string
+  default     = "Bonfire Astroneer"
+}
+
+variable "astroneer_instance_name" {
+  description = "GCE VM name + archive id + heartbeat key for the Astroneer server. Null uses the app default ('astroneer'); MUST be overridden when two deployments share a project."
+  type        = string
+  default     = null
+}

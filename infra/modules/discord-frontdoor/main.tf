@@ -177,6 +177,92 @@ resource "google_cloud_run_v2_service" "discord" {
         value = tostring(var.game_port)
       }
 
+      # --- Second game: Astroneer (ADR 0019 D1). The whole ASTRONEER_* group exists only when
+      # astroneer_channel_id is set (the activation switch — see the precondition below); the app's
+      # env schema mirrors the same all-or-none. Every block gates on the switch so a single-game
+      # deployment's service env is byte-identical to before.
+      dynamic "env" {
+        for_each = var.astroneer_channel_id == null ? [] : [var.astroneer_channel_id]
+        content {
+          name  = "ASTRONEER_CHANNEL_ID"
+          value = env.value
+        }
+      }
+      dynamic "env" {
+        # Doubly gated: its game's announcement webhook is optional even when the game is wired.
+        for_each = var.astroneer_channel_id == null || var.astroneer_channel_webhook_url == null ? [] : [var.astroneer_channel_webhook_url]
+        content {
+          name  = "ASTRONEER_CHANNEL_WEBHOOK_URL"
+          value = env.value
+        }
+      }
+      dynamic "env" {
+        for_each = var.astroneer_channel_id == null ? [] : [1]
+        content {
+          name  = "ASTRONEER_SERVER_PASSWORD"
+          value = var.astroneer_server_password
+        }
+      }
+      dynamic "env" {
+        # Must match the ConsolePassword persisted in the pre-seeded archive's INI (ADR 0019 D2).
+        for_each = var.astroneer_channel_id == null ? [] : [1]
+        content {
+          name  = "ASTRONEER_CONSOLE_PASSWORD"
+          value = var.astroneer_console_password
+        }
+      }
+      dynamic "env" {
+        for_each = var.astroneer_channel_id == null ? [] : [1]
+        content {
+          name  = "ASTRONEER_OWNER_NAME"
+          value = var.astroneer_owner_name
+        }
+      }
+      dynamic "env" {
+        # Each game ships its own agent image (ADR 0019 D3): apps/astroneer-gce-agent.
+        for_each = var.astroneer_channel_id == null ? [] : [1]
+        content {
+          name  = "ASTRONEER_AGENT_IMAGE"
+          value = var.astroneer_agent_image
+        }
+      }
+      dynamic "env" {
+        for_each = var.astroneer_channel_id == null ? [] : [1]
+        content {
+          name  = "ASTRONEER_IMAGE"
+          value = var.astroneer_image
+        }
+      }
+      dynamic "env" {
+        # Must be included in the platform's game_udp_ports (the console TCP port never is — ADR 0019 D3).
+        for_each = var.astroneer_channel_id == null ? [] : [1]
+        content {
+          name  = "ASTRONEER_GAME_PORT"
+          value = tostring(var.astroneer_game_port)
+        }
+      }
+      dynamic "env" {
+        for_each = var.astroneer_channel_id == null ? [] : [1]
+        content {
+          name  = "ASTRONEER_EMBER_GRACE_MS"
+          value = tostring(var.astroneer_ember_grace_ms)
+        }
+      }
+      dynamic "env" {
+        for_each = var.astroneer_channel_id == null ? [] : [1]
+        content {
+          name  = "ASTRONEER_SERVER_NAME"
+          value = var.astroneer_server_name
+        }
+      }
+      dynamic "env" {
+        for_each = var.astroneer_channel_id == null || var.astroneer_instance_name == null ? [] : [var.astroneer_instance_name]
+        content {
+          name  = "ASTRONEER_INSTANCE_NAME"
+          value = env.value
+        }
+      }
+
       resources {
         limits = {
           cpu    = "1"
@@ -198,6 +284,18 @@ resource "google_cloud_run_v2_service" "discord" {
   # Same API normalization noise as the watchdog service: ignore the backfilled service-level scaling.
   lifecycle {
     ignore_changes = [scaling]
+
+    # The second game's all-or-none, enforced at plan time (the app's env schema enforces the same
+    # rule at boot — this just fails earlier, before a broken revision ships).
+    precondition {
+      condition = var.astroneer_channel_id == null || (
+        var.astroneer_server_password != null &&
+        var.astroneer_console_password != null &&
+        var.astroneer_owner_name != null &&
+        var.astroneer_agent_image != null
+      )
+      error_message = "astroneer_channel_id is set, so astroneer_server_password, astroneer_console_password, astroneer_owner_name and astroneer_agent_image are required (ADR 0019 D1)."
+    }
   }
 }
 

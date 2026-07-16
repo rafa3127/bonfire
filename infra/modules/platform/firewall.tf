@@ -20,7 +20,9 @@ resource "google_compute_firewall" "game_udp" {
 
   allow {
     protocol = "udp"
-    ports    = [tostring(var.game_udp_port), tostring(var.query_udp_port)]
+    # The union of the deployment's game ports (ADR 0019 D3) plus the query port, one rule for one
+    # tag: every game VM carries the same tag, so the watchdog sweeps them all with zero changes.
+    ports = concat([for port in var.game_udp_ports : tostring(port)], [tostring(var.query_udp_port)])
   }
 
   target_tags   = [var.game_network_tag]

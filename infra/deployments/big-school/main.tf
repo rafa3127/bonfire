@@ -11,7 +11,7 @@ module "platform" {
   heartbeat_bucket_name = var.heartbeat_bucket_name
   network               = var.network
   game_network_tag      = var.game_network_tag
-  game_udp_port         = var.game_udp_port
+  game_udp_ports        = var.game_udp_ports
   query_udp_port        = var.query_udp_port
   vm_service_account_id = var.vm_service_account_id
   vm_self_stop_role_id  = var.vm_self_stop_role_id
@@ -58,11 +58,26 @@ module "discord" {
   instance_name               = var.instance_name
   agent_image                 = var.agent_image
   game_network_tag            = var.game_network_tag
-  save_bucket_name            = module.platform.save_bucket_name
-  heartbeat_bucket_name       = module.platform.heartbeat_bucket_name
-  vm_service_account_email    = module.platform.vm_service_account_email
-  vm_service_account_name     = module.platform.vm_service_account_name
-  vm_self_stop_role_id        = module.platform.vm_self_stop_role_id
+
+  # Second game (ADR 0019): all-null tfvars keep the service single-game; setting
+  # astroneer_channel_id activates the ASTRONEER_* env group (and demands the group's secrets).
+  astroneer_channel_id          = var.astroneer_channel_id
+  astroneer_channel_webhook_url = var.astroneer_channel_webhook_url
+  astroneer_server_password     = var.astroneer_server_password
+  astroneer_console_password    = var.astroneer_console_password
+  astroneer_owner_name          = var.astroneer_owner_name
+  astroneer_agent_image         = var.astroneer_agent_image
+  astroneer_image               = var.astroneer_image
+  astroneer_game_port           = var.astroneer_game_port
+  astroneer_ember_grace_ms      = var.astroneer_ember_grace_ms
+  astroneer_server_name         = var.astroneer_server_name
+  astroneer_instance_name       = var.astroneer_instance_name
+
+  save_bucket_name         = module.platform.save_bucket_name
+  heartbeat_bucket_name    = module.platform.heartbeat_bucket_name
+  vm_service_account_email = module.platform.vm_service_account_email
+  vm_service_account_name  = module.platform.vm_service_account_name
+  vm_self_stop_role_id     = module.platform.vm_self_stop_role_id
 
   depends_on = [module.platform] # APIs before services
 }

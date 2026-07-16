@@ -42,10 +42,10 @@ variable "game_network_tag" {
   default     = "bonfire-game"
 }
 
-variable "game_udp_port" {
-  description = "The game's UDP port opened to players. REST (8212) and RCON (25575) stay closed (ADR 0011 D3)."
-  type        = number
-  default     = 8211
+variable "game_udp_ports" {
+  description = "The games' UDP ports opened to players — the union across the deployment's games (ADR 0019 D3: e.g. [8211, 8777] for Palworld + Astroneer). REST (8212), RCON (25575) and the Astroneer TCP console stay closed (ADR 0011 D3)."
+  type        = list(number)
+  default     = [8211]
 }
 
 variable "query_udp_port" {

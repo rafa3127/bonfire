@@ -32,3 +32,16 @@ admin_password = "CHANGE_ME"
 server_password = "CHANGE_ME"
 
 server_name = "LPC Palworld"
+
+# --- Second game: Astroneer (ADR 0019) — NOT active on lpc yet ---
+# To activate later: uncomment, set game_udp_ports = [8211, 8777], push the astroneer-agent image,
+# and upload a local-slice archive to the save bucket under the instance name FIRST (the first cloud
+# boot is a wake from that pre-seeded archive, ADR 0019 D2 — astroneer_console_password must equal
+# the ConsolePassword already inside that archive's INI).
+# game_udp_ports                = [8211, 8777]
+# astroneer_channel_id          = "ASTRONEER_CHANNEL_ID"
+# astroneer_channel_webhook_url = "https://discordapp.com/api/webhooks/…"
+# astroneer_owner_name          = "STEAM_OWNER_NAME"
+# astroneer_server_password     = "CHANGE_ME"
+# astroneer_console_password    = "MUST_MATCH_THE_ARCHIVED_INI"
+# astroneer_agent_image         = "us-east1-docker.pkg.dev/bonfire-lpc/bonfire/astroneer-agent:TAG"

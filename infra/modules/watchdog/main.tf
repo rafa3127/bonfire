@@ -107,6 +107,11 @@ resource "google_cloud_run_v2_service" "watchdog" {
           cpu    = "1"
           memory = "512Mi" # the sweep STREAMS the export tar; it never buffers a world in memory
         }
+        # ADR 0018 D3 applies here too: everything the watchdog does happens inside the /sweep
+        # request (timeout above covers the long hibernate pass), so nothing needs CPU between
+        # requests. Left unset, the API defaults to always-allocated and the 15-min sweep cadence
+        # keeps the idle instance warm ~24/7 — a fully-billed vCPU doing nothing.
+        cpu_idle = true
       }
     }
   }
