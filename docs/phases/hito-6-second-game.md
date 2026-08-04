@@ -99,24 +99,42 @@ but the game never became joinable. Discrimination ladder run on the live VM (pe
 crossplay postmortem's method): host firewall ✓ (`iptables` opens udp/8777), but nothing listening on
 8777 and the game container in a 64× crash-loop. Three defects:
 
-1. **Cross-adapter archive nesting — RESOLVED (ADR 0021).** The pre-seeded archive was made by
-   `DockerCompute` (getArchive wraps the tree in a top-level `astroneer/` dir) and imported by
+1. **Cross-adapter archive nesting — RESOLVED (ADR 0021), VERIFIED LIVE.** The pre-seeded archive was made
+   by `DockerCompute` (getArchive wraps the tree in a top-level `astroneer/` dir) and imported by
    `GceCompute` (extracts contents-at-root), so the install landed at `/<mount>/astroneer/…` — one level
    too deep. The container found an empty install and SteamCMD crash-looped (`state 0x202`). Fix:
-   `GceCompute.importState` now un-nests a lone wrapper directory (`buildImportCommand`, gated). Fixes the
-   existing bucket archive on the next wake — no re-pack. **Verify on the re-wake.**
-2. **`astroneer-agent` image broken — REBUILD PENDING.** The sidecar failed to start with
+   `GceCompute.importState` now un-nests a lone wrapper directory (`buildImportCommand`, gated). Deployed
+   in `discord:21` + re-woke: the install came back at the disk root, SteamCMD reported `fully installed`,
+   `restarts=0`, and `AstroServer-Win` listened on udp/8777. No re-pack needed.
+2. **`astroneer-agent` image broken — REBUILT (`:2`).** The `:1` sidecar failed to start with
    `docker: unable to find user node` (exit 125), so no heartbeat / no ready announcement / **no
-   auto-rest** (cost leak). The Dockerfile is identical to the working `palworld-gce-agent` one, so the
-   pushed `:1` image is a bad build (likely the 2026-07-16 pnpm-v11 lockfile churn). Fix: rebuild + repush
-   the image (bump tag, update tfvars, redeploy). No source change.
-3. **Stale `PublicIP` in the INI (`2.110.132.178` ≠ the VM's IP) — likely a symptom, verify.** The image
-   WAN-auto-resolves its public IP at boot, but the server never booted (crash-loop), so the archive's
-   baked-in value stood. Expected to self-correct once (1) lets the server actually start. **Verify on the
-   re-wake; if still stale, inject the runtime `PUBLIC_IP` into the INI like Palworld's image does.**
+   auto-rest**. The Dockerfile is identical to the working `palworld-gce-agent` one → `:1` was a bad build
+   (likely the 2026-07-16 pnpm-v11 lockfile churn). Rebuilt + repushed as `:2`, tfvars + deploy updated. No
+   source change. **Still to confirm: auto-rest actually fires (heartbeat published, VM self-stops on idle).**
+3. **Stale `PublicIP` in the INI (`2.110.132.178`) — was a symptom, SELF-RESOLVED.** The image
+   WAN-auto-resolves its public IP at boot; on the crash-loop it never booted, so the archive's baked-in
+   value stood. Once (1) let the server boot, the INI correctly showed the VM's real IP. No fix needed.
+
+## Console crossplay — the existential Wine risk, RESOLVED as a hard platform limit (2026-08-04)
+
+The Fase-0 gate risk (Astroneer under Wine + console encryption) is now settled by the live run:
+
+- **Wine cannot do Astroneer's encryption** (missing crypto library), so a Wine-hosted server must run
+  **encryption OFF** → it is a **"not preferred" (non-authenticated) server**.
+- **PC/Steam ✅ and PlayStation/PS5 ✅ can join** a non-preferred server (PS5 confirmed live). **Xbox ❌
+  cannot** — and this is **not fixable at any layer we control**: Microsoft only lets Xbox Astroneer
+  clients join servers rented from a **Microsoft-Preferred provider** (Nitrado / Gportal), never a
+  self-hosted server.
+- **This supersedes the task's Plan B assumption:** a native-Windows compute adapter (`compute-gce-windows`)
+  would enable encryption but would **still be self-hosted → still "not preferred" → still no Xbox.** Plan B
+  is therefore **abandoned** — it does not achieve the Xbox goal, so it earns nothing.
+- **Outcome:** the hexagonal thesis is proven (the Astroneer `GameServerPort` adapter runs end-to-end in the
+  cloud, PC + PS5 playable); Xbox players in the group are served by Palworld (whose crossplay works, ADR
+  0012-era). Astroneer-on-Xbox is a closed platform limitation, not an open engineering task.
 
 ## Explicitly out of scope (follow-ups)
 
 - Cloud composition roots (`astroneer-gce`, a Discord front door for it) — the ADR 0015 platform
   is game-agnostic; this is a deployment exercise once the local slice is green.
-- Windows-container or non-Wine hosting experiments.
+- Windows-container or non-Wine hosting experiments — **won't-do:** a self-hosted Windows server is still
+  "not preferred", so it does not unlock Xbox (see the console-crossplay section above).
