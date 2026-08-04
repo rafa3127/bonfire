@@ -39,6 +39,7 @@ rule (`no-restricted-imports`) forbids imports of adapters/`node:*` with I/O ins
 | `apps/astroneer-local` | Milestone 6's proof: `palworld-local`'s structural sibling wiring `AstroneerServer` — only the spec and the game wiring differ | everything |
 | `apps/palworld-gce` | Composition root + CLI against GCE/GCS (cloud slice) | everything |
 | `apps/palworld-gce-agent` | In-VM idle-watch agent: auto-`rest` + heartbeat publishing (ADR 0010/0011) | everything |
+| `apps/astroneer-gce-agent` | Astroneer flavor of the in-VM idle-watch agent (ADR 0019 D3): same agent shape wiring `AstroneerServer` against `localhost` | everything |
 | `apps/palworld-discord-local` | Discord front door over the local slice: discord.js gateway hosting the `CommandHandler` + readiness announcements (ADR 0012, local proof) | everything |
 | `apps/bonfire-watchdog` | External sweep plane (Cloud Run, ADR 0013): HTTP host that runs `runSweep` over `GceInstanceLister` + `GceCompute` + `GcsArchive` + `GcsHeartbeat` | everything |
 | `apps/palworld-discord-gce` | Discord front door's cloud host (Cloud Run, ADR 0014): Ed25519-verified interactions webhook driving the GCE slice; cold hibernate | everything |
@@ -128,6 +129,14 @@ The state machine is untouched: `DARK` stays the user-facing "off"; archival is 
 normal `kindle` after hibernation restores because `Provision`, when interpreted, queries
 `compute.getState` + `archive.exists` and restores if an archive is present. See ADR 0006.
 
+The archive is a **backend-agnostic tarball with a canonical layout** (the world's contents at the tar
+root, no wrapper directory), so a `StateBlob` produced by one compute adapter restores on another — the
+portability that the cloud onboarding path (a `DockerCompute`-made archive woken by `GceCompute`) relies
+on. `GceCompute.importState` un-nests a lone wrapper directory to keep that promise honest
+(ADR [0021](decisions/0021-cross-adapter-archive-layout.md)). `provision` is idempotent/adoptive: the
+domain re-emits `Provision` on every `Kindle` from `DARK`, so provisioning an already-existing resource
+adopts it rather than failing (ADR [0020](decisions/0020-idempotent-adoptive-provision.md)).
+
 ## Why one package per adapter (not a single module)
 
 Each adapter drags in heavy and sometimes incompatible deps (Docker SDK, RCON, in the future the GCP
@@ -148,6 +157,34 @@ package per adapter, each `app` pulls in **only** what it uses. That is the whol
 interprets them by calling the ports, in order, and returns an updated `RuntimeContext`
 (`{ spec, handle? }`). The shell persists that context next to `SessionState`. See ADR 0004 and
 `docs/03-domain-spec.md` for the full contract.
+
+## The watch loop (imperative shell)
+
+`packages/runtime` is the seam an `apps/*` composition root constructs to drive the pure domain — the
+single most important integration point. It has no timers of its own; the clock is injected.
+
+```ts
+// WatchEngine — holds the current SessionState + RuntimeContext; turns observations into events,
+// runs them through reduce, executes the resulting commands via executeCommands.
+class WatchEngine {
+  constructor(ports: ExecutorPorts, cfg: SessionConfig, spec: ComputeSpec);
+  get currentState(): SessionState;
+  dispatch(event: SessionEvent): Promise<void>;   // process an event + the feedback it triggers
+  poll(now: Date): Promise<void>;                  // one cycle: observe the world → build events → dispatch
+}
+
+// runWatch — the timer loop. Injectable clock/sleep/stop-condition; the default uses the real clock.
+function runWatch(target: { poll(now: Date): Promise<void> }, opts: { pollIntervalMs: number }): Promise<void>;
+```
+
+The wiring in every shell is the same three moves: `const engine = new WatchEngine(ports, session, spec)`;
+map inbound channel intents to `engine.dispatch({ tag: 'Kindle' | 'Rest', at: new Date() })`; and hand the
+engine to `runWatch(engine, { pollIntervalMs })`, which calls `engine.poll(new Date())` on each tick.
+`poll` observes the game (players → `PlayersObserved`, unreachable → `Unreachable`) and always emits a
+`Tick` that drives the kindle/ember/dousing deadlines. **Resilience (ADR 0005):** `poll` catches every
+port exception, surfaces it via comms, and retries next tick — the loop never dies, and state still
+progresses because it is committed before effects run. To wire this into an app step by step, see the
+[composition-root guide](guides/composition-root.md).
 
 ## Clean shutdown (part of the state machine + the executor)
 

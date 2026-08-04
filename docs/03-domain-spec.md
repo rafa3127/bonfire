@@ -246,3 +246,28 @@ This keeps `reduce` pure, total, and unchanged.
 - Repeated `Unreachable` does not reset `unreachableSince` (invariant 7).
 - Kindling ignores `Unreachable` (still booting; governed by `kindleTimeoutMs`).
 - `evaluateActivity`: full 5-row table.
+
+## Changing the domain (SDD checklist)
+
+Adding a state, event, or command is a **spec-first** change (`CLAUDE.md` golden rules). Follow the order
+— the spec and its tests lead, the code follows:
+
+1. **Update this document first** — the relevant part of the [transition table](#transition-table), the
+   [Types](#types), and, if behavior changes, an [invariant](#invariants-the-tests-must-assert-them).
+2. **Derive the tests** — add the cases to [Minimal test cases](#minimal-test-cases-derived) and write
+   them against `reduce` (it is pure and total, so no mocks: `reduce(state, event, cfg)` → assert
+   `{ state, commands }`).
+3. **Implement in `reduce`** — keep the `switch` **exhaustive** with a `default: assertNever(x)` so a new
+   state/event variant is a compile error, never a silent fallthrough. `reduce` stays pure: no clock, no
+   I/O, no throw for a valid pair.
+4. **A new command?** Extend `executeCommands` to interpret it, and check whether it needs a **new port
+   method**. If it does, that is a port-contract change: update [`01-architecture.md`](01-architecture.md),
+   add the method to the port + every adapter + the `Fake`, and grow the shared contract in
+   `test-support` (contract-first, in its own commit — see the memory note "contract commit before
+   implementation" and the [adapter-authoring guide](guides/adapter-authoring.md)).
+5. **Feedback events?** If the command produces a synchronous follow-up the shell must observe (like
+   `Provision → Provisioned`), wire it in `WatchEngine`'s feedback mapping, not in `core`.
+6. **Verify** — `pnpm test:coverage` keeps the domain at 100 % (the gate will flag any unreached branch).
+
+The whole point of the functional core: a domain change is a **pure, fully-tested** edit before a single
+line of I/O moves.

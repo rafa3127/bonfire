@@ -28,14 +28,35 @@ Do not write domain code that is not reflected in `docs/03-domain-spec.md`.
 | File | Content |
 |---------|-----------|
 | `docs/00-vision.md` | What Bonfire is and why; product requirements |
-| `docs/01-architecture.md` | Hexagonal, layers, ports, TS signatures, dependency rules |
+| `docs/01-architecture.md` | Hexagonal, layers, ports, TS signatures, the watch-loop seam, dependency rules |
+| `docs/guides/` | **How-to guides for builders**: [adapter-authoring](docs/guides/adapter-authoring.md), [composition-root](docs/guides/composition-root.md) |
 | `docs/02-roadmap.md` | Milestones 0–6 |
 | `docs/03-domain-spec.md` | **Executable spec**: state machine + inactivity policy |
 | `docs/decisions/` | Architecture Decision Records (ADRs) — the *why* behind non-trivial choices |
 | `docs/phases/hito-0-scaffolding.md` | Milestone 0 checklist |
 | `docs/phases/hito-1-vertical-slice.md` | Milestone 1 checklist |
 | `docs/phases/hito-2.5-decoupled-persistence.md` | Milestone 2.5 checklist (ArchivePort + hibernate/wake) |
+| `docs/phases/hito-6-second-game.md` | Milestone 6 checklist: the second game (Astroneer) — the abstraction's proof |
+| `docs/validation/` | Live-run runbooks for the cloud milestones (what was executed against real GCP) |
 | `docs/glossary.md` | Vocabulary (kindle/rest/lit/embers/dark…) |
+
+> New to the repo and here to **build**? Jump to the router: [Building on this repo — start here](#building-on-this-repo--start-here).
+
+## Building on this repo — start here
+
+Whatever you want to build, this is which docs to read (in order) — the docs are strong on the *why*;
+these routes take you to the *how*:
+
+- **Understand the architecture** → [`docs/01-architecture.md`](docs/01-architecture.md) (hexagon, port
+  signatures, the `WatchEngine`/`runWatch` watch-loop seam) then
+  [`docs/03-domain-spec.md`](docs/03-domain-spec.md) (the pure domain).
+- **Write a new adapter** for a port (a new game / compute / archive / comms backend) →
+  [`docs/guides/adapter-authoring.md`](docs/guides/adapter-authoring.md), with ADR
+  [0017](docs/decisions/0017-second-game-astroneer.md) as a fully-worked game example.
+- **Wire an adapter into an application** (a composition root) →
+  [`docs/guides/composition-root.md`](docs/guides/composition-root.md), copying `apps/palworld-local`.
+- **Change the domain** (a new state / event / command) → the *Changing the domain (SDD checklist)* at
+  the end of [`docs/03-domain-spec.md`](docs/03-domain-spec.md).
 
 ## Architecture on one screen
 
@@ -83,7 +104,7 @@ pnpm -r build               # tsc -b across the whole monorepo
 pnpm test                   # unit (Vitest)
 pnpm test:coverage          # unit + 100% coverage gate (core + mockable adapters)
 pnpm test:integration       # integration (requires Docker running)
-pnpm --filter palworld-local dev kindle palworld
+node --env-file=apps/palworld-local/.env apps/palworld-local/dist/main.js kindle palworld
 ```
 
 ## Stack

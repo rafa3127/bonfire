@@ -2,6 +2,11 @@
 
 **Date:** 2026-06-29 · **Adapter:** `packages/adapters/compute-gce` · **Design:** ADR 0008 (increment 1)
 
+> **Point-in-time run log — some behavior since superseded.** This records the 2026-06-29 run. Since
+> then: `provision` became **idempotent/adoptive** (ADR 0020) and `importState` gained cross-adapter
+> archive **un-nesting** (ADR 0021); `exportState`/`importState`, stubs here, were implemented in
+> increment 2. Read it as history, not as current behavior.
+
 ## Why this exists
 
 `GceCompute` increment 1 (the instance lifecycle: `provision` / `powerOn` / `powerOff` / `getState` /
