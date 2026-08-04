@@ -8,8 +8,8 @@
 | **2.5** | Decoupled persistence (local): `ArchivePort` + `LocalArchive` + `ComputePort.{destroy,exportState,importState}` + `hibernate`/`wake` use-cases + CLI — all local, no cloud | No | ✅ Done (round-trip verified vs real Docker; gate 100%) |
 | 3 | Cloud — compute **and** archive: `compute-gce` + `archive-gcs` + control plane on Cloud Run + HTTP trigger | GCP | ✅ Done (live cloud round-trip verified; crossplay/Game-Pass join confirmed 2026-07-08) |
 | 4 | `comms-discord` (slash commands kindle/rest/status) | — | ✅ Done (live E2E from Discord on Cloud Run: light/status/who/hibernate/wake — ADR 0014) |
-| 5 | IaC (Terraform or Pulumi-TS, decided here) + Cloud Scheduler watchdog | GCP | ✅ Done (Terraform ADR 0013/0015; unattended auto-hibernate verified live 2026-07-09; Scenario B backstop test still pending — see hito-5 runbook) |
-| 6 | 2nd game (**Astroneer**, ADR 0017) to *prove* the abstraction is real | — | In progress (adapter + local slice built, 100% gate; live Docker run pending — `phases/hito-6-second-game.md`) |
+| 5 | IaC (Terraform or Pulumi-TS, decided here) + Cloud Scheduler watchdog | GCP | ✅ Done (Terraform ADR 0013/0015; unattended auto-hibernate verified live 2026-07-09; Scenario B leak backstop **deferred** — redundant defense-in-depth, live test consciously aplazado, see hito-5 runbook) |
+| 6 | 2nd game (**Astroneer**, ADR 0017) to *prove* the abstraction is real | GCP | ✅ Done (abstraction **proven**: the Astroneer `GameServerPort` adapter runs end-to-end in the cloud — live wake/boot/join, PC + PS5 playable, 2026-08-04. Two general infra bugs surfaced live and fixed contract-first: ADR 0020 idempotent `provision`, ADR 0021 cross-adapter archive layout. **Xbox** can't join a self-hosted server — Microsoft-Preferred-provider policy, a platform limit, not an architecture gap — `phases/hito-6-second-game.md`) |
 
 ## Milestone 0 — Scaffolding + docs
 
