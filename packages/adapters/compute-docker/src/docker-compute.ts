@@ -12,8 +12,17 @@ export class DockerCompute implements ComputePort {
 
   async provision(spec: ComputeSpec): Promise<ComputeHandle> {
     const config = toCreateOptions(spec);
-    const container = await this.docker.createContainer(config as Docker.ContainerCreateOptions);
-    return { id: container.id };
+    try {
+      const container = await this.docker.createContainer(config as Docker.ContainerCreateOptions);
+      return { id: container.id };
+    } catch (err) {
+      // Idempotent adopt (ADR 0020): a 409 means a container with this name already exists — the
+      // normal state after an auto-rest stops (but does not remove) it. Adopt it by its stable name
+      // rather than failing the re-kindle; its volume (the world) is intact and untouched.
+      if (!statusIn(err, [409])) throw err;
+      const info = await this.docker.getContainer(spec.name).inspect();
+      return { id: info.Id };
+    }
   }
 
   async powerOn(handle: ComputeHandle): Promise<void> {

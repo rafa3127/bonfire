@@ -96,13 +96,24 @@ export class GceCompute implements ComputePort {
   }
 
   async provision(spec: ComputeSpec): Promise<ComputeHandle> {
-    const [op] = await this.instances.insert({
-      project: this.project,
-      zone: this.zone,
-      instanceResource: this.toInstanceResource(spec),
-    });
-    await this.awaitZoneOp(op);
-    if (this.serviceAccountEmail !== undefined && this.selfStopRoleId !== undefined) {
+    // Idempotent adopt (ADR 0020): the domain re-emits Provision on every Kindle from DARK, so a
+    // re-kindle over an instance an auto-rest left Stopped must adopt it, not fail. `insert` surfaces
+    // an existing instance as ALREADY_EXISTS — either at the call or as an op that reaches DONE with
+    // that error, so both are funnelled through awaitZoneOp/catch. On adopt we SKIP grantSelfStop: the
+    // instance still carries the binding from when it was created (instance IAM outlives nothing else).
+    let created = true;
+    try {
+      const [op] = await this.instances.insert({
+        project: this.project,
+        zone: this.zone,
+        instanceResource: this.toInstanceResource(spec),
+      });
+      await this.awaitZoneOp(op);
+    } catch (err) {
+      if (!isAlreadyExists(err)) throw err;
+      created = false;
+    }
+    if (created && this.serviceAccountEmail !== undefined && this.selfStopRoleId !== undefined) {
       await this.grantSelfStop(spec.name, this.selfStopRoleId, this.serviceAccountEmail);
     }
     return { id: spec.name }; // the instance name is the stable handle (zone lives in this adapter)
@@ -427,4 +438,14 @@ function addressOf(instance: IInstance): string | undefined {
 // gRPC NOT_FOUND (code 5) — the instance/disk is already gone. Keeps destroy/powerOff idempotent.
 function isNotFound(err: unknown): boolean {
   return typeof err === 'object' && err !== null && (err as { code?: number }).code === 5;
+}
+
+// The instance name is already taken — an auto-rest left it Stopped. Surfaced two ways depending on
+// whether the SDK rejects the call or the operation reaches DONE with the error, so match the gRPC
+// ALREADY_EXISTS code (6) OR the message awaitZoneOp raises. Keeps provision idempotent (ADR 0020).
+function isAlreadyExists(err: unknown): boolean {
+  if (typeof err === 'object' && err !== null && (err as { code?: number }).code === 6) return true;
+  return String(err instanceof Error ? err.message : err)
+    .toLowerCase()
+    .includes('already exists');
 }

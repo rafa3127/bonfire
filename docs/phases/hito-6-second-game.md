@@ -87,8 +87,10 @@ Run: 2026-07-16, Docker Desktop 29.5.3 on Windows 11.
       `Kindle` from `DARK` always emits `Provision`, and `DockerCompute.provision` blind-creates →
       HTTP 409 when the stopped container still exists (CLI re-kindle after auto-rest crashes).
       Same latent gap in `GceCompute.provision`/`CommandHandler.kindle` over a stopped VM (the
-      Discord `light` path dodges it by calling `powerOn` directly). Fix pending as its own
-      contract-first change: `provision` = ensure/adopt.
+      Discord `light` path dodges it by calling `powerOn` directly). **RESOLVED (ADR 0020,
+      contract-first):** `provision` is now idempotent — it adopts an existing named resource without
+      disturbing it. Docker adopts on 409; GCE adopts on ALREADY_EXISTS (GCE path verified in the
+      batched cloud run). The `computeContract` grows the idempotent-adopt assertion.
 
 ## Explicitly out of scope (follow-ups)
 
