@@ -21,7 +21,7 @@ import { DisksClient, InstancesClient, ZoneOperationsClient, protos } from '@goo
 import type { ComputeHandle, ComputePort, ComputeSpec, ComputeState, StateBlob } from '@bonfire/core';
 import { toComputeState } from './mapping.js';
 import { DATA_DEVICE, buildStartupScript, type StartupScriptOptions } from './startup-script.js';
-import { buildReaderStartupScript } from './reader-worker.js';
+import { buildReaderStartupScript, buildExportCommand, buildImportCommand } from './reader-worker.js';
 import { tarGuarded } from './tar-guard.js';
 
 type IInstance = protos.google.cloud.compute.v1.IInstance;
@@ -190,12 +190,11 @@ export class GceCompute implements ComputePort {
     const worker = readerName(handle.id);
     await this.provisionReader(worker, disk, 'export');
     await this.warmSsh(worker);
-    // Wait for the startup-script mount, then tar the volume to stdout. Uncompressed (`cf`, not `czf`):
-    // gzip stamps a timestamp into its header, which would make export -> import -> re-export bytes
-    // differ and break the round-trip contract. Compression is a later, deterministic-flagged add.
+    // Wait for the startup-script mount, then tar the volume's contents to stdout (buildExportCommand:
+    // contents at the tar root, uncompressed for a byte-exact round-trip — ADR 0009/0021).
     // tarGuarded: the blob is about to become the world's only copy — refuse to hand out a stream
     // whose first block is not a tar header (see tar-guard.ts for the live defect this guards).
-    const command = `until mountpoint -q ${READER_MOUNT}; do sleep 1; done; sudo tar cf - -C ${READER_MOUNT} .`;
+    const command = buildExportCommand(READER_MOUNT);
     return tarGuarded(streamThenCleanup(this.sshSpawn(worker, command), () => this.destroyWorker(worker)));
   }
 
@@ -210,7 +209,9 @@ export class GceCompute implements ComputePort {
     await this.provisionReader(worker, disk, 'import');
     try {
       await this.warmSsh(worker);
-      const command = `until mountpoint -q ${READER_MOUNT}; do sleep 1; done; sudo tar xf - -C ${READER_MOUNT}`;
+      // Extract the archive onto the disk, then un-nest a Docker-origin wrapper directory so the layout
+      // is canonical regardless of which adapter produced the archive (buildImportCommand — ADR 0021).
+      const command = buildImportCommand(READER_MOUNT);
       await pipeToChild(data, this.sshSpawn(worker, command));
     } finally {
       await this.destroyWorker(worker);

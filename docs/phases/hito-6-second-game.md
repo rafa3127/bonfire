@@ -92,6 +92,29 @@ Run: 2026-07-16, Docker Desktop 29.5.3 on Windows 11.
       disturbing it. Docker adopts on 409; GCE adopts on ALREADY_EXISTS (GCE path verified in the
       batched cloud run). The `computeContract` grows the idempotent-adopt assertion.
 
+## Cloud run — live defects (2026-08-04, first Astroneer `/bonfire light` on GCE)
+
+The wake orchestration held (archive load → provision → import → powerOn; VM Running with a public IP),
+but the game never became joinable. Discrimination ladder run on the live VM (per the 2026-07-08
+crossplay postmortem's method): host firewall ✓ (`iptables` opens udp/8777), but nothing listening on
+8777 and the game container in a 64× crash-loop. Three defects:
+
+1. **Cross-adapter archive nesting — RESOLVED (ADR 0021).** The pre-seeded archive was made by
+   `DockerCompute` (getArchive wraps the tree in a top-level `astroneer/` dir) and imported by
+   `GceCompute` (extracts contents-at-root), so the install landed at `/<mount>/astroneer/…` — one level
+   too deep. The container found an empty install and SteamCMD crash-looped (`state 0x202`). Fix:
+   `GceCompute.importState` now un-nests a lone wrapper directory (`buildImportCommand`, gated). Fixes the
+   existing bucket archive on the next wake — no re-pack. **Verify on the re-wake.**
+2. **`astroneer-agent` image broken — REBUILD PENDING.** The sidecar failed to start with
+   `docker: unable to find user node` (exit 125), so no heartbeat / no ready announcement / **no
+   auto-rest** (cost leak). The Dockerfile is identical to the working `palworld-gce-agent` one, so the
+   pushed `:1` image is a bad build (likely the 2026-07-16 pnpm-v11 lockfile churn). Fix: rebuild + repush
+   the image (bump tag, update tfvars, redeploy). No source change.
+3. **Stale `PublicIP` in the INI (`2.110.132.178` ≠ the VM's IP) — likely a symptom, verify.** The image
+   WAN-auto-resolves its public IP at boot, but the server never booted (crash-loop), so the archive's
+   baked-in value stood. Expected to self-correct once (1) lets the server actually start. **Verify on the
+   re-wake; if still stale, inject the runtime `PUBLIC_IP` into the INI like Palworld's image does.**
+
 ## Explicitly out of scope (follow-ups)
 
 - Cloud composition roots (`astroneer-gce`, a Discord front door for it) — the ADR 0015 platform
