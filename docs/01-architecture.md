@@ -50,7 +50,7 @@ rule (`no-restricted-imports`) forbids imports of adapters/`node:*` with I/O ins
 ```ts
 // ---------- ComputePort ----------
 export interface ComputePort {
-  provision(spec: ComputeSpec): Promise<ComputeHandle>;
+  provision(spec: ComputeSpec): Promise<ComputeHandle>;      // idempotent: adopts an existing named resource (ADR 0020)
   powerOn(h: ComputeHandle): Promise<void>;
   powerOff(h: ComputeHandle, opts?: { forced?: boolean }): Promise<void>;  // forced => kill, else graceful
   getState(h: ComputeHandle): Promise<ComputeState>;

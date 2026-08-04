@@ -28,3 +28,4 @@ When a decision is superseded, add a new ADR and set the old one's `status` to `
 | [0017](0017-second-game-astroneer.md) | The second game is Astroneer: TCP-console GameServerPort adapter, connect-per-command (refines 0002) | accepted |
 | [0018](0018-request-shaped-front-door-billing.md) | Request-shaped front door: ready announced from the VM, deferred work as a self-addressed request, cpu_idle=true (refines 0012, 0014, 0016) | accepted |
 | [0019](0019-multi-game-front-door.md) | Multi-game front door: channel→wiring map, per-game gates, second game onboarded via pre-seeded archive (refines 0012, 0015, 0017) | accepted |
+| [0020](0020-idempotent-adoptive-provision.md) | `ComputePort.provision` is idempotent: it adopts an existing resource (refines 0002, 0006) | accepted |

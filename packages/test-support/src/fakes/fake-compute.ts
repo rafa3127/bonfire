@@ -11,6 +11,7 @@ export class FakeCompute implements ComputePort {
   private readonly resources = new Map<string, ComputeState>();
   private readonly saves = new Map<string, Uint8Array[]>(); // in-memory durable state per handle
   private readonly addresses = new Map<string, string>(); // reachable address once Running (per handle)
+  private readonly byName = new Map<string, string>(); // spec.name -> handle id, so provision can adopt (ADR 0020)
   private seq = 0;
   private readonly health: 'starting' | 'healthy' | 'unhealthy';
 
@@ -30,8 +31,13 @@ export class FakeCompute implements ComputePort {
 
   async provision(spec: ComputeSpec): Promise<ComputeHandle> {
     this.calls.provision.push(spec);
+    // Idempotent adopt (ADR 0020): a resource with this name already exists -> return its handle
+    // untouched (state and durable save preserved), never a second resource.
+    const adopted = this.byName.get(spec.name);
+    if (adopted !== undefined) return { id: adopted };
     this.seq += 1;
     const id = `fake-${this.seq}`;
+    this.byName.set(spec.name, id);
     this.resources.set(id, { tag: 'Stopped' });
     const port = spec.ports[0];
     if (port !== undefined) this.addresses.set(id, `localhost:${port.hostPort ?? port.port}`);
@@ -65,6 +71,9 @@ export class FakeCompute implements ComputePort {
     this.calls.destroy.push(handle.id);
     this.resources.delete(handle.id); // -> Absent; disk gone too
     this.saves.delete(handle.id);
+    // Free the name so a later provision creates a fresh resource rather than adopting a ghost id
+    // (ADR 0020). This is what makes the export -> destroy -> provision -> import round-trip honest.
+    for (const [name, id] of this.byName) if (id === handle.id) this.byName.delete(name);
   }
 
   async exportState(handle: ComputeHandle): Promise<StateBlob> {

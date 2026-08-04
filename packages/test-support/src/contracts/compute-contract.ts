@@ -58,6 +58,20 @@ export function computeContract(
       expect((await compute.getState(handle)).tag).not.toBe('Absent');
     });
 
+    it('provision is idempotent: re-provisioning adopts the existing resource without disturbing it', async () => {
+      // The domain re-emits Provision on every Kindle from DARK, so a re-kindle over a resource an
+      // auto-rest left behind must NOT fail (Docker 409 / GCE ALREADY_EXISTS) — it must adopt it.
+      // Adoption returns a handle to the SAME resource and leaves its lifecycle untouched: provision a
+      // running resource again and it stays Running (never torn down and recreated, which would drop
+      // the world). ADR 0020.
+      const compute = await makeSubject();
+      const first = await compute.provision(spec);
+      await compute.powerOn(first);
+      const again = await compute.provision(spec);
+      expect(again.id).toBe(first.id);
+      expect((await compute.getState(again)).tag).toBe('Running');
+    });
+
     it('powerOn brings the resource to Running', async () => {
       const compute = await makeSubject();
       const handle = await compute.provision(spec);

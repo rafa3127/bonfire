@@ -51,11 +51,28 @@ describe('FakeCompute', () => {
     expect(await compute.getState(handle)).toEqual({ tag: 'Running', health: 'healthy', address: 'localhost:8211' });
   });
 
-  it('gives each provision a distinct handle', async () => {
+  it('adopts the existing resource when re-provisioned with the same name (ADR 0020)', async () => {
     const compute = new FakeCompute();
     const a = await compute.provision({ name: 'p', image: 'i', env: {}, ports: [], volumes: [] });
+    await compute.powerOn(a);
     const b = await compute.provision({ name: 'p', image: 'i', env: {}, ports: [], volumes: [] });
+    expect(b.id).toBe(a.id); // same resource
+    expect(await compute.getState(b)).toEqual({ tag: 'Running', health: 'healthy' }); // undisturbed
+  });
+
+  it('gives distinct resources (different names) distinct handles', async () => {
+    const compute = new FakeCompute();
+    const a = await compute.provision({ name: 'p', image: 'i', env: {}, ports: [], volumes: [] });
+    const b = await compute.provision({ name: 'q', image: 'i', env: {}, ports: [], volumes: [] });
     expect(a.id).not.toBe(b.id);
+  });
+
+  it('creates a fresh resource when re-provisioned after destroy (name freed, ADR 0020)', async () => {
+    const compute = new FakeCompute();
+    const a = await compute.provision({ name: 'p', image: 'i', env: {}, ports: [], volumes: [] });
+    await compute.destroy(a);
+    const b = await compute.provision({ name: 'p', image: 'i', env: {}, ports: [], volumes: [] });
+    expect(b.id).not.toBe(a.id);
   });
 
   it('returns Absent for an unknown handle and defaults powerOff to graceful', async () => {

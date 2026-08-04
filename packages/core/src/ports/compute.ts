@@ -46,6 +46,12 @@ export type ComputeState =
   | { tag: 'Failed'; reason: string };
 
 export interface ComputePort {
+  // Ensure the resource named by `spec` exists and return a handle to it. IDEMPOTENT with ADOPT
+  // semantics (ADR 0020): if a resource with this name already exists (e.g. a stopped one left by an
+  // auto-rest, since the domain re-emits Provision on every Kindle from DARK), provision ADOPTS it —
+  // returns its handle WITHOUT disturbing its state or its data disk — instead of failing. Creation
+  // happens only when no such resource exists; `destroy` frees the name so a later provision creates
+  // afresh. `spec.name` is the resource's stable identity (every adapter names the resource after it).
   provision(spec: ComputeSpec): Promise<ComputeHandle>;
   powerOn(handle: ComputeHandle): Promise<void>;
   // `forced` (after a domain timeout) => kill immediately; otherwise a graceful stop.
