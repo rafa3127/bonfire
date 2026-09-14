@@ -23,6 +23,7 @@
     { "path": "apps/palworld-gce" },
     { "path": "apps/palworld-gce-agent" },
     { "path": "apps/astroneer-local" },
-    { "path": "apps/astroneer-gce-agent" }
+    { "path": "apps/astroneer-gce-agent" },
+    { "path": "apps/valheim-local" }
   ]
 }
